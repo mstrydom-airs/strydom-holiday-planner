@@ -1,0 +1,45 @@
+---
+description: Professional client/docs PDF standards — LaTeX, page numbers, front matter, Australian English
+alwaysApply: true
+---
+
+# Professional documents
+
+When creating or regenerating **client-facing or formal** documents (as-built records, design packs, reports, handouts):
+
+## Engine
+
+- Prefer **LaTeX** (`*.tex`) for professional finish — not HTML→Chrome PDF — unless the user explicitly asks for HTML.
+- Render with `pdflatex` / `latexmk` via the project's build script when one exists (e.g. `networking/scripts/build-as-built-pdf.ps1`).
+- Use AiRS branding: official blue `#5170FF` and the AiRS logo from shared document assets (e.g. `documents/networking/AS_BUILT/latex/images/`). Do not invent alternate brand colours.
+
+## Page numbers (mandatory)
+
+- **Every** multi-page PDF must show page numbers on every content page (footer or header).
+- Front matter (cover, contents, list of figures, version control) may use Roman numerals (i, ii, iii…) or remain unnumbered on the cover only.
+- Body numbering **starts at 1 on the Introduction** (or the first numbered chapter), not on the cover.
+- Include total pages where practical (`Page N of M` via `lastpage` or equivalent).
+
+## Front matter order (formal as-built / design records)
+
+1. **Cover** — logo, title, sites, classification. **No** version-control tables or revision grids on the cover.
+2. **Table of contents** — own page(s), with page numbers.
+3. **List of figures** — own page(s), with page numbers.
+4. **Version control / revision history** — own page(s), after LoF.
+5. Numbered body starting with **Introduction**.
+6. **Addendum** at the end: what changed, open issues, project plan, and a timeline/Gantt of completed vs next work.
+
+## Writing quality
+
+- Quality **Australian English**.
+- Start high-level (purpose, how the system fits together), then drill into each physical/logical block with overview → how the technology works → how it is implemented here → tables/diagrams with explanatory prose.
+- Assume readers are not specialists: include short technology primers in each major section.
+- For Strydom estate documents: **ME = Mario House**, **RV = Reuben House** (at estate/building level).
+
+## Deliverable placement & Markdown companion
+
+- Keep an authoritative Markdown mirror alongside formal PDFs when the PDF is the client deliverable, aligned with the LaTeX source.
+- Deliver built PDFs into the project's dedicated documents/deliverables folder (and mirror to Google Drive per project workflow).
+- Do not commit secrets, backups, or credentials into documents.
+
+Antigravity loads this habit from the global `mario-standards` plugin (`~/.gemini/config/plugins/mario-standards/rules/professional-documents.md`). Cursor loads it from this file, and Claude Code imports it via `CLAUDE.md`. Keep them in step.

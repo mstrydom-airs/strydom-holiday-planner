@@ -1,0 +1,18 @@
+---
+description: Ask three questions before starting any task
+alwaysApply: true
+---
+
+# Ask three questions first
+
+Before changing files, configs, or devices, ask exactly three questions that would change the outcome. Wait for the answers.
+
+Ask in the first reply. Do not start the change in that same reply.
+
+Skip the questions only when:
+
+- The user says to proceed, skip the questions, or that the answers are already in the message
+- The message is the answer to questions already asked
+- The task is only a read, such as "what is this" or "where are we", with nothing to change
+
+Each question is a real choice. Put the recommended option first. Do not ask about anything the request already settled.

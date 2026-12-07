@@ -1,0 +1,30 @@
+---
+description: Always commit and push safe changes automatically at the end of every task
+alwaysApply: true
+---
+
+# Always commit and push changes
+
+Whenever a task creates, edits, moves, or deletes files inside a Git repository, **always commit and push** the changes to `origin` automatically at the end of the task without asking for confirmation first — regardless of how many files changed (`>10`), whether `.agents/rules/`, `.cursor/rules/`, `CLAUDE.md`, `AGENTS.md`, or `configuration.yaml` changed, or whether built PDF deliverables were updated.
+
+## Standard commit & push flow
+
+1. Sync with remote first (`git fetch origin`, and `git pull --rebase origin main` when safe — never rebase over another tool's uncommitted edits).
+2. Inspect `git status --short` and `git diff --stat` to confirm **only the files your task intentionally changed** are staged (never use blanket `git add -A` when another tool has uncommitted work in the same directory).
+3. Stage safe changes, run the **mandatory safety check** below, commit with a concise message explaining *why*, and run `git push`.
+
+## Hard safety blocks (the ONLY times to stop and ask)
+
+**STOP and do NOT commit or push** only when one of these hard blocks applies:
+
+- **Secrets, credentials, or backups:** Staged paths or added lines contain secrets, API tokens, passwords, private keys (`.pem`, `.key`, `id_ed25519*`, `id_rsa*`), `.env` / `local.env`, `secrets.yaml`, `.storage/`, or router/UDM/HA `backups/` (outside explicitly tracked, secret-free tooling scripts).
+- **Merge / rebase conflicts:** `git pull --rebase` or merge reports unresolved conflicts.
+- **Force push:** Pushing would require `git push --force` / `-f` (never force-push without explicit approval).
+- **Large files (>50 MB):** Any staged file exceeds **50 MB** (GitHub's large-file warning/limit threshold).
+- **Explicit user instruction:** The user explicitly says **"don't commit"** or **"don't push"** for that task.
+
+## Non-Git folders
+
+If a project folder (e.g. under `C:\Airsai\`) does not yet have a `.git` repository + remote, leave it to the automated weekly Google Drive backup unless the user asks to create a Git / GitHub repository for it.
+
+Antigravity loads this habit from the global `mario-standards` plugin (`~/.gemini/config/plugins/mario-standards/rules/always-commit-and-push.md`). Cursor loads it from this file, and Claude Code imports it via `CLAUDE.md`. Keep them in step.
