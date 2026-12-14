@@ -392,7 +392,8 @@ def test_trip_workspace__create_update_booking_and_packing__renders_saved_worksp
     assert b"Power lead" in opened.data
     assert b"Mario" in opened.data
     assert b"Vanessa" in opened.data
-    assert b"AI Assist" in opened.data
+    assert b"AI Assist" not in opened.data
+    assert b"Suggestions for this trip" in opened.data
     assert b'<option value="all" selected>Full itinerary</option>' in opened.data
     assert b"data-close-details" in opened.data
     assert b"Check tyre pressure" in pack.data
@@ -439,7 +440,7 @@ def test_trip_workspace__autosave_booking__persists_without_redirect(flask_clien
     assert saved.json == {"ok": True}
     assert b"BH482910" in opened.data
     assert b"Add booking" in opened.data
-    assert b"Autosaves" in opened.data
+    assert b"Autosave on" in opened.data
 
 
 def test_import_itinerary__multiple_files__scans_and_records_every_file(flask_client) -> None:  # type: ignore[no-untyped-def]
@@ -518,5 +519,5 @@ def test_trip_workspace_task_status__autosave_checkbox__persists_done_state(
     assert autosaved.status_code == 200
     assert autosaved.json == {"index": 0, "ok": True, "status": "Done"}
     assert b'value="Done" data-task-status-hidden' in opened.data
-    assert b"data-task-done data-inline-autosave" in opened.data
+    assert b'name="task_text"' in opened.data
     assert b"checked" in opened.data

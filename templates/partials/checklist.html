@@ -1,0 +1,45 @@
+{% macro item_row(group, text='', done=false, task={}) %}
+<div class="item-row" data-item-row>
+  {% if group == 'task' %}
+  <input type="hidden" name="task_owner" value="{{ task.owner or '' }}">
+  <input type="hidden" name="task_due" value="{{ task.due or '' }}">
+  <input type="hidden" name="task_status" value="{{ 'Done' if done else 'To do' }}" data-task-status-hidden>
+  {% else %}
+  <input type="hidden" name="packed" value="{{ '1' if done else '0' }}">
+  {% endif %}
+  <label class="tick">
+    <input type="checkbox" aria-label="Mark {{ text or group }} complete" {% if done %}checked{% endif %}>
+  </label>
+  <div class="item-copy">
+    <textarea name="{{ 'task_text' if group == 'task' else 'packing_item' }}" rows="1" aria-label="{{ 'Task' if group == 'task' else 'Packing item' }}" placeholder="{{ 'New task' if group == 'task' else 'Item to pack' }}">{{ text }}</textarea>
+    {% if task.owner or task.due %}<small class="muted">{{ task.owner }}{% if task.due %} · {{ task.due }}{% endif %}</small>{% endif %}
+  </div>
+  <button type="button" class="icon-btn remove" data-remove aria-label="Remove {{ text or group }}">{{ icon('close', 18) }}</button>
+</div>
+{% endmacro %}
+<input type="hidden" name="packing_rows" value="1">
+<div class="check-columns">
+  {% for group, title, action in [('task','To do','Add task'), ('packing','Packing','Add item')] %}
+  <section class="card check-section" data-list="{{ group }}">
+    <div class="section-heading">
+      <h2>{{ title }}</h2>
+      <span class="muted small" data-progress></span>
+    </div>
+    <progress value="0" max="1" aria-label="{{ title }} progress"></progress>
+    <div data-rows>
+      {% if group == 'task' %}
+        {% for task in plan.task_items %}
+          {{ item_row(group, task.text, task.status == 'Done', task) }}
+        {% endfor %}
+      {% else %}
+        {% for entry in plan.packing_items %}
+          {{ item_row(group, entry.text if entry is mapping else entry, entry.packed) }}
+        {% endfor %}
+      {% endif %}
+    </div>
+    <template>{{ item_row(group) }}</template>
+    <button class="add-line" type="button" data-add-item>{{ icon('plus', 18) }} {{ action }}</button>
+  </section>
+  {% endfor %}
+</div>
+<div data-suggestions>{% include 'partials/suggestions.html' %}</div>

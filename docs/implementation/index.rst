@@ -11,7 +11,7 @@ file and symbol; the corresponding source docstring echoes the ID in its
    :links: SPEC-001
    :implements: REQ-001
 
-   ``app.index`` in ``app.py`` — renders ``templates/index.html``.
+   ``app.home`` in ``app.py`` — renders ``templates/index.html``.
 
 .. impl:: Weekend plan persistence
    :id: IMPL-002
@@ -29,7 +29,7 @@ file and symbol; the corresponding source docstring echoes the ID in its
    :links: SPEC-003
    :implements: REQ-003, UC-001
 
-   ``app.holiday_planning``, ``app._plans_payload_for_holiday_json``,
+   ``app.holiday_planning``, ``app.smart_trip_new``,
    ``app._new_empty_plan``, and ``app._duplicate_plan_without_dates`` in
    ``app.py``.
 
@@ -49,10 +49,8 @@ file and symbol; the corresponding source docstring echoes the ID in its
    :links: SPEC-005
    :implements: REQ-005
 
-   ``trip_planner.services.timeline.glance_section_meta`` and
-   ``trip_planner.services.timeline.enrich_glance_timeline`` in
-   ``trip_planner/services/timeline.py``. The ``home`` view in ``app.py`` passes
-   ``glance_enriched`` and ``glance_rail`` to ``templates/index.html``.
+   ``app.home`` and ``templates/partials/home_trip_list.html`` render the
+   selected family’s trip links and date labels.
 
 .. impl:: Smart trip workspace
    :id: IMPL-006
@@ -75,3 +73,14 @@ file and symbol; the corresponding source docstring echoes the ID in its
    ``copy_trip_for_household``, and ``clear_plans`` views in ``app.py``.
    Templates: ``templates/index.html``, ``templates/partials/home_trip_list.html``,
    and ``templates/clear_plans.html``.
+
+.. impl:: Single trip editor
+   :id: IMPL-008
+   :status: implemented
+   :links: SPEC-008
+   :implements: REQ-008, UC-005
+
+   ``app.trip_workspace`` in ``app.py`` renders ``templates/trip_workspace.html``.
+   ``trip_planner/services/workspace.py`` supplies ``trip_timing`` and form
+   helpers. ``static/js/trip-workspace.js`` queues saves and navigates tabs.
+   ``static/js/trip-editors.js`` manages activities, costs and checklist rows.

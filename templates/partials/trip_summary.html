@@ -1,0 +1,8 @@
+{% from 'partials/icons.html' import icon %}
+{% set timing = plan|trip_timing(trip_kind) %}
+<div class="trip-kicker">{{ plan.plan_category or trip_kind_label }}{% if timing.when %}<span class="countdown {{ 'current' if timing.current }}">{{ timing.when }}</span>{% endif %}</div>
+<h1>{{ plan.title or 'Trip' }}</h1>
+<div class="trip-meta">
+  <span>{{ icon('date', 17) }} {{ date_label }}</span>
+  {% if travelers_display %}<span>{{ icon('people', 18) }} {{ travelers_display }}</span>{% endif %}
+</div>

@@ -21,7 +21,7 @@ def _trip_id_from_redirect(location: str) -> str:
 
 
 def test_holiday_planning__empty_database__renders_start_panel(flask_client) -> None:  # type: ignore[no-untyped-def]
-    """Render the holiday details hub with accessible trip controls.
+    """Route old holiday links to the family list and new trip controls.
 
     Pytest node: tests/test_app.py::test_holiday_planning__empty_database__renders_start_panel
     Needs: REQ-003, UC-001, TEST-002
@@ -30,12 +30,12 @@ def test_holiday_planning__empty_database__renders_start_panel(flask_client) -> 
     # Arrange / Act
     response = flask_client.get("/holiday-planning")
 
-    # Assert
-    assert response.status_code == 200
-    assert b"Holiday Details" in response.data
-    assert b"Import Emails and Bookings" in response.data
-    assert b"Choose a destination" in response.data
-    assert b"Trip length" in response.data
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/"
+    home = flask_client.get("/")
+    assert b"Holiday Details" not in home.data
+    assert b"New trip" in home.data
+    assert b"Trip length" in home.data
 
 
 def test_new_empty_plan__extended_trip__starts_with_blank_leg(

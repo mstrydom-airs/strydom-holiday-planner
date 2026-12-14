@@ -284,7 +284,7 @@ def test_smart_trip_new__both_families__saves_two_plans(flask_client) -> None:  
     assert html.count("Dec XMAS 2026") == 2
 
 
-def test_smart_trip_new__family_and_companion__shows_companion_above_trip(
+def test_smart_trip_new__family_and_companion__keeps_companion_off_home_list(
     flask_client,
 ) -> None:  # type: ignore[no-untyped-def]
     """The optional companion is saved and appears only on its trip."""
@@ -302,8 +302,8 @@ def test_smart_trip_new__family_and_companion__shows_companion_above_trip(
     html = flask_client.get("/").get_data(as_text=True)
 
     assert created.status_code == 302
-    assert "With Sam and Lee" in html
-    assert html.index("With Sam and Lee") < html.index("Friends weekend")
+    assert "With Sam and Lee" not in html
+    assert "Sam and Lee" in flask_client.get(created.headers["Location"]).get_data(as_text=True)
 
 
 def test_home__trip_without_companion__does_not_render_companion_line(flask_client) -> None:  # type: ignore[no-untyped-def]

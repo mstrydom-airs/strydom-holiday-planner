@@ -12,7 +12,7 @@ linked back to the ``REQ-`` they verify.
 
    ``tests/test_smoke.py::test_home_page_returns_200``
 
-.. test:: Holiday planning page returns 200
+.. test:: Holiday planning link opens My trips
    :id: TEST-002
    :status: implemented
    :links: IMPL-003
@@ -133,7 +133,7 @@ linked back to the ``REQ-`` they verify.
    ``tests/test_timeline.py`` (unit tests for ``glance_section_meta`` and
    ``enrich_glance_timeline``).
 
-.. test:: Home At a glance shows month rail when trips exist
+.. test:: Home shows trip titles and dates
    :id: TEST-017
    :status: implemented
    :links: IMPL-005
@@ -172,6 +172,15 @@ linked back to the ``REQ-`` they verify.
    :verifies: REQ-007, UC-004
 
    ``tests/test_households.py::test_copy_for_household__same_name__keeps_a_plan_for_each_family``
+
+.. test:: Three-section workspace, form tokens and persistence
+   :id: TEST-022
+   :status: verified
+   :links: IMPL-008
+   :verifies: REQ-008, UC-005
+
+   ``tests/test_workspace.py::test_workspace__saved_trip__three_sections_and_direct_links``
+   and ``tests/test_workspace.py::test_autosave__different_tabs__preserves_booking_and_daily_notes``.
 
 .. needtable::
    :types: test

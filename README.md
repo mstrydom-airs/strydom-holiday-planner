@@ -47,4 +47,14 @@ the finished plan in Travel Hub.
 
 Press `Ctrl+C` in the terminal to stop the server.
 
-Plans are stored in the **session** (browser cookie) until you click **Clear saved plans** or close the browser session.
+## Using the planner
+
+Choose a family under **My trips**. Open any trip or use **New trip**.
+The header search also finds places, activities, people and references.
+
+- **Itinerary** shows the daily plan. Add an activity or edit trip notes.
+- **Bookings** imports confirmations, records links and totals costs by currency.
+- **Checklist** keeps tasks and packing together. Add suggestions as needed.
+
+Changes save automatically to SQLite. The trip menu contains print, duplicate
+and delete. Shared transport lists use the browser session.

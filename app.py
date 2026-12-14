@@ -60,13 +60,13 @@ from trip_planner.services.households import (
 )
 from trip_planner.services.place_lookup import fill_missing_place_contacts
 from trip_planner.services.smart_trip import (
+    add_typical_trip_tasks,
     append_suggestions_to_packing,
     apply_budget_rows,
     assistant_suggestions,
     budget_items_for_plan,
     budget_totals_by_currency,
     normalise_workspace_plan,
-    packing_text,
     parse_booking_rows,
     parse_budget_rows,
     parse_document_rows,
@@ -74,10 +74,12 @@ from trip_planner.services.smart_trip import (
     parse_task_rows,
     previous_packing_items,
 )
+from trip_planner.services.workspace import booking_rows, packing_rows, register_workspace
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or uuid.uuid4().hex
 register_db(app)
+register_workspace(app)
 
 
 PAIR_SEP = "|"
@@ -268,6 +270,8 @@ def _duplicate_plan_without_dates(kind, source):
         if not new_legs:
             new_legs = [{}]
         p["legs"] = new_legs
+    for booking in p.get("booking_items") or []:
+        booking.update(date="", end_date="", reference="")
     pd = p.get("planner_days")
     if isinstance(pd, dict):
         p["planner_days"] = {}
@@ -553,14 +557,11 @@ def _parse_important_links():
 def _workspace_date_label(kind, plan):
     """Short human date label for a workspace header."""
     sd, ed = _date_group_key(kind, plan)
+    if sd and (kind == "day_trip" or sd == ed):
+        return _fmt_dmy_py(sd)
     if sd or ed:
         return f"{_fmt_dmy_py(sd) if sd else '…'} → {_fmt_dmy_py(ed) if ed else '…'}"
     return "Dates open"
-
-
-def _workspace_planning_span(kind, plan):
-    """Date list used by the smart workspace daily planner."""
-    return _calendar_dates_for_plan(kind, plan)
 
 
 def _compact_timeline_rows(plan, kind):
@@ -2015,13 +2016,6 @@ def _sync_checklist_auto_headers(plan, trip_kind):
     session.modified = True
 
 
-def _transport_list_for_form(plan):
-    """Which transport checkboxes are on for weekend/long_weekend vs extended."""
-    if not plan:
-        return []
-    return list(plan.get("transport_overall") or plan.get("transport") or [])
-
-
 def _travelers_display(plan):
     if not plan:
         return ""
@@ -2266,16 +2260,9 @@ def _trip_kind_for_category(category):
 
 
 @app.route("/holiday-planning")
-def holiday_planning():
-    return render_template(
-        "holiday_planning.html",
-        booking_category_options=BOOKING_CATEGORY_OPTIONS,
-        plans_by_kind=_plans_payload_for_holiday_json(),
-        going_person_options=GOING_PERSON_OPTIONS,
-        holiday_type_options=HOLIDAY_TYPE_OPTIONS,
-        trip_category_options=TRIP_CATEGORY_OPTIONS,
-        trip_length_options=TRIP_LENGTH_OPTIONS,
-    )
+def holiday_planning() -> Response:
+    """Keep old launch bookmarks working. Needs: REQ-008, TEST-022."""
+    return redirect(url_for("home"))
 
 
 @app.route("/save-checklist", methods=["POST"])
@@ -2286,7 +2273,7 @@ def save_checklist():
     return_to = request.form.get("return_to", "").strip()
     trip_id = request.form.get("trip_id", "").strip()
     if return_to in TRIP_KINDS and trip_id:
-        after = url_for(return_to, trip=trip_id)
+        after = url_for("trip_workspace", kind=return_to, trip_id=trip_id, _anchor="checklist")
     elif return_to in TRIP_KINDS:
         after = url_for(return_to)
     else:
@@ -2359,15 +2346,6 @@ def _non_trip_search_matches(q_lower):
     return False
 
 
-def _search_match_rows(kind, q_lower):
-    """List of {plan, travelers} for plans that match."""
-    rows = []
-    for p in _get_plans(kind):
-        if _trip_matches(p, q_lower):
-            rows.append({"plan": p, "travelers": _travelers_display(p)})
-    return rows
-
-
 def _apply_workspace_overview(plan, kind):
     """Save overview fields from the smart workspace form."""
     plan["title"] = request.form.get("title", "").strip() or _default_title(kind)
@@ -2403,32 +2381,46 @@ def _apply_workspace_people_and_picks(plan):
     plan["accommodation"] = _selected_list("accommodation")
     plan["accommodation_places"] = request.form.get("accommodation_places", "").strip()
     plan["things_to_do_picks"] = [x for x in _selected_list("things_to_do") if x]
+    if "combined_activities" in request.form:
+        plan["transport_extra"] = request.form.get("transport_extra", "")
+        picks = plan["things_to_do_picks"]
+        plan["holiday_types"] = [item for item in picks if item in HOLIDAY_TYPE_OPTIONS]
+        plan["things_to_do_picks"] = [item for item in picks if item not in HOLIDAY_TYPE_OPTIONS]
     custom_activity = request.form.get("things_to_do_new", "").strip()
     if custom_activity:
         plan["things_to_do_picks"].append(custom_activity)
 
 
 def _apply_workspace_sections(plan):
-    """Save bookings, tasks, budget, documents, packing, and notes."""
-    plan["booking_items"] = parse_booking_rows(request.form)
-    if "booking_import_text" in request.form:
-        plan["booking_import_text"] = request.form.get("booking_import_text", "")
-    plan["task_items"] = parse_task_rows(request.form)
-    _append_selected_checklist_tasks(plan)
-    if "budget_amount" in request.form:
-        apply_budget_rows(plan, parse_budget_rows(request.form))
-    plan["budget_items"] = budget_items_for_plan(plan)
-    plan["document_items"] = parse_document_rows(request.form)
-    plan["important_links"] = _parse_important_links()
-    plan["packing_items"] = parse_packing_text(
-        request.form.get("packing_text", ""),
-        _selected_list("packing_done"),
-    )
-    if request.form.get("apply_assistant") == "1":
-        append_suggestions_to_packing(plan, _selected_list("assistant_packing"))
-    plan["notes"] = request.form.get("notes", "")
-    plan["assistant_notes"] = request.form.get("assistant_notes", "")
-    plan["planner_days"] = _parse_planner_days_from_form()
+    """Update only edited groups so a tick cannot rewrite a booking or document."""
+    groups = set(request.form.getlist("changed"))
+    if not groups or "bookings" in groups:
+        plan["booking_items"] = booking_rows(parse_booking_rows(request.form))
+        if "booking_import_text" in request.form:
+            plan["booking_import_text"] = request.form.get("booking_import_text", "")
+        if "budget_amount" in request.form or "extra_costs" in request.form:
+            apply_budget_rows(plan, parse_budget_rows(request.form))
+        plan["budget_items"] = budget_items_for_plan(plan)
+        if "document_label" in request.form:
+            plan["document_items"] = parse_document_rows(request.form)
+        plan["important_links"] = _parse_important_links()
+    if not groups or "checklist" in groups:
+        plan["task_items"] = parse_task_rows(request.form)
+        _append_selected_checklist_tasks(plan)
+        if "packing_rows" in request.form:
+            plan["packing_items"] = packing_rows(request.form)
+        else:
+            plan["packing_items"] = parse_packing_text(
+                request.form.get("packing_text", ""), _selected_list("packing_done")
+            )
+        if request.form.get("apply_assistant") == "1":
+            append_suggestions_to_packing(plan, _selected_list("assistant_packing"))
+    if not groups or "itinerary" in groups:
+        plan["notes"] = request.form.get("notes", "")
+        plan["assistant_notes"] = request.form.get("assistant_notes", "")
+        days = plan.get("planner_days") or {}
+        days.update(_parse_planner_days_from_form())
+        plan["planner_days"] = {day: text for day, text in days.items() if text.strip()}
 
 
 def _append_selected_checklist_tasks(plan):
@@ -2450,6 +2442,9 @@ def _workspace_template_context(plan, kind, trip_id):
     """Build template context for the smart workspace."""
     all_plans = _all_plans_by_kind()
     _refresh_extraction_flags(plan)
+    start, end = _date_group_key(kind, plan)
+    task_ideas = {**plan, "task_items": list(plan["task_items"])}
+    add_typical_trip_tasks(task_ideas, kind)
     suggestions = assistant_suggestions(
         plan,
         kind,
@@ -2461,14 +2456,15 @@ def _workspace_template_context(plan, kind, trip_id):
         "trip_kind_label": HOLIDAY_LABEL_SHORT[kind],
         "trip_id": trip_id,
         "date_label": _workspace_date_label(kind, plan),
-        "calendar_dates": _workspace_planning_span(kind, plan),
-        "key_timeline_rows": _compact_timeline_rows(plan, kind),
+        "today_iso": datetime.now().date().isoformat(),
+        "day_start": start,
+        "day_end": end or start,
+        "shared_lists": _checklist_pair_rows_for_plan(kind, plan),
+        "task_ideas": task_ideas["task_items"][len(plan["task_items"]) :],
         "key_timeline_days": _compact_timeline_days(plan, kind),
         "workspace_booking_rows": _workspace_booking_rows(plan, kind),
         "missing_booking_categories": _missing_booking_categories(plan),
-        "packing_text": packing_text(plan),
         "suggestions": suggestions,
-        "checklist_suggestions": _trip_checklist_suggestions(plan, kind),
         "budget_items": budget_items_for_plan(plan),
         "budget_totals": budget_totals_by_currency(budget_items_for_plan(plan)),
         "trip_category_options": TRIP_CATEGORY_OPTIONS,
@@ -2482,110 +2478,6 @@ def _workspace_template_context(plan, kind, trip_id):
         "things_to_do_options": THINGS_TO_DO_OPTIONS,
         "travelers_display": _travelers_display(plan),
     }
-
-
-def _trip_checklist_suggestions(plan, kind):
-    """Timed checklist suggestions for the Family Tasks tab."""
-    rows = _base_checklist_rows(plan, kind)
-    rows.extend(_booking_checklist_rows(plan))
-    rows.extend(_activity_checklist_rows(plan))
-    rows.extend(
-        [
-            ("Day before", "Charge devices"),
-            ("Travel day", "ID cards"),
-            ("Return", "Check out"),
-        ]
-    )
-    return _filter_existing_checklist_rows(rows, plan)
-
-
-def _base_checklist_rows(plan, kind):
-    """Base checklist suggestions from trip type."""
-    category = str(plan.get("plan_category") or "")
-    rows = [
-        ("Now", "Confirm bookings"),
-        ("Now", "Save contacts"),
-        ("1 week", "Check weather"),
-    ]
-    if category == "Holiday overseas" or kind == "extended":
-        rows.extend(
-            [
-                ("Now", "Passport"),
-                ("Now", "Emergency contacts"),
-                ("Now", "Insurance"),
-                ("1 week", "Buy eSIM"),
-                ("1 week", "Currency"),
-                ("Travel day", "Check visas"),
-                ("Travel day", "Power adaptor"),
-                ("Safety", "Doc copies"),
-            ]
-        )
-    if category == "Caravan trip":
-        rows.extend(
-            [
-                ("1 week", "Check tyres"),
-                ("1 week", "Gas bottle"),
-                ("1 week", "Water hose"),
-                ("1 week", "Power lead"),
-                ("1 week", "Confirm site"),
-                ("Travel day", "Plan route"),
-            ]
-        )
-    return rows
-
-
-def _booking_checklist_rows(plan):
-    """Checklist suggestions from imported bookings."""
-    rows = []
-    for booking in plan.get("booking_items") or []:
-        booking_category = str(booking.get("category") or "")
-        booking_name = str(booking.get("name") or "").lower()
-        if booking_category == "Flight":
-            rows.extend(
-                [
-                    ("Travel day", "Boarding pass"),
-                    ("Travel day", "Check seats"),
-                    ("Travel day", "Airport transfer"),
-                ]
-            )
-        if booking_category == "Accommodation":
-            rows.extend([("1 week", "Confirm hotel"), ("Arrival", "Check-in time")])
-        if "robot" in booking_name:
-            rows.append(("There", "Robot show"))
-        if "fairmont" in booking_name or "bund" in booking_name:
-            rows.append(("There", "Jazz booking"))
-    return rows
-
-
-def _activity_checklist_rows(plan):
-    """Checklist suggestions from selected activity types."""
-    rows = []
-    selected_types = " ".join(plan.get("holiday_types") or []).lower()
-    if "show" in selected_types:
-        rows.append(("1 week", "Show tickets"))
-    if "movie" in selected_types:
-        rows.append(("1 week", "Movie tickets"))
-    if "restaurant" in selected_types:
-        rows.append(("1 week", "Dinner booking"))
-    return rows
-
-
-def _filter_existing_checklist_rows(rows, plan):
-    """Remove checklist suggestions already in the task list."""
-    existing = {
-        str(task.get("text") or "").strip().lower()
-        for task in plan.get("task_items") or []
-        if str(task.get("text") or "").strip()
-    }
-    seen = set()
-    filtered = []
-    for timing, item in rows:
-        key = item.lower()
-        if key in existing or key in seen:
-            continue
-        seen.add(key)
-        filtered.append((timing, item))
-    return filtered
 
 
 @app.post("/trip/<kind>/<trip_id>/task-status")
@@ -2643,74 +2535,83 @@ def _matching_task_index(task_items, task_index_raw, task_text):
 
 
 @app.route("/search")
-def search():
-    q = request.args.get("q", "").strip()
-    if not q:
-        return render_template(
-            "search.html",
-            query="",
-            has_query=False,
-            day_trip_matches=[],
-            weekend_matches=[],
-            long_weekend_matches=[],
-            extended_matches=[],
-            other_matches=False,
-            trip_any=False,
-        )
-    q_lower = q.lower()
-    day_trip_matches = _search_match_rows("day_trip", q_lower)
-    weekend_matches = _search_match_rows("weekend", q_lower)
-    long_weekend_matches = _search_match_rows("long_weekend", q_lower)
-    extended_matches = _search_match_rows("extended", q_lower)
-    trip_any = bool(day_trip_matches or weekend_matches or long_weekend_matches or extended_matches)
-    other_matches = _non_trip_search_matches(q_lower)
+def search() -> str:
+    """Return direct links to matching workspaces. Needs: REQ-004, TEST-022."""
+    query = request.args.get("q", "").strip()
+    matches = []
+    if query:
+        for row in _saved_plan_rows():
+            if _trip_matches(row["plan"], query.lower()):
+                kind = row["kind"]
+                people = _travelers_display(row["plan"])
+                row["travelers"] = " · ".join(filter(None, [HOLIDAY_LABEL_SHORT[kind], people]))
+                matches.append(row)
     return render_template(
         "search.html",
-        query=q,
-        has_query=True,
-        day_trip_matches=day_trip_matches,
-        weekend_matches=weekend_matches,
-        long_weekend_matches=long_weekend_matches,
-        extended_matches=extended_matches,
-        other_matches=other_matches,
-        trip_any=trip_any,
+        query=query,
+        trips=matches,
+        other_matches=bool(query) and _non_trip_search_matches(query.lower()),
+    )
+
+
+def _save_workspace(plan, kind):
+    """Keep setup and stay dates in sync, regardless of which tab is now visible."""
+    groups = request.form.getlist("changed")
+    if not groups or "setup" in groups:
+        _apply_workspace_overview(plan, kind)
+        _apply_workspace_dates(plan, kind)
+        _apply_workspace_people_and_picks(plan)
+    _apply_workspace_sections(plan)
+    if not groups:
+        _cleanup_workspace_lists(plan)
+    _refresh_extraction_flags(plan)
+    _replace_plan(kind, plan)
+    if not groups or "setup" in groups:
+        _sync_checklist_auto_headers(plan, kind)
+
+
+def _workspace_result(plan, kind, trip_id):
+    """Refresh derived views without replacing any editor that still has focus."""
+    if request.form.get("autosave") != "1":
+        active = request.form.get("active_tab")
+        if active not in {"bookings", "checklist"}:
+            active = "itinerary"
+        return redirect(url_for("trip_workspace", kind=kind, trip_id=trip_id, _anchor=active))
+    if not request.form.getlist("changed"):
+        return jsonify(ok=True)
+    context = _workspace_template_context(plan, kind, trip_id)
+    return jsonify(
+        ok=True,
+        start=context["day_start"],
+        end=context["day_end"],
+        title=plan["title"],
+        dates=[
+            (row.get("date"), row.get("end_date"), row.get("missing_info"))
+            for row in context["workspace_booking_rows"]
+        ],
+        summary=render_template("partials/trip_summary.html", **context),
+        timeline=render_template("partials/itinerary_days.html", **context),
+        suggestions=render_template("partials/suggestions.html", **context),
+        shared=render_template("partials/shared_lists.html", **context),
     )
 
 
 @app.route("/trip/<kind>/<trip_id>", methods=["GET", "POST"])
 def trip_workspace(kind, trip_id):
-    """Unified workspace for plans, bookings, packing, and assistant suggestions."""
+    """Open the three-tab workspace or save the groups changed since the last edit.
+
+    Needs: REQ-008, SPEC-008, IMPL-008, TEST-022
+    """
     if kind not in TRIP_KINDS:
         return redirect(url_for("home"))
     plan = _find_plan(kind, trip_id)
     if not plan:
-        return redirect(url_for("holiday_planning"))
+        return redirect(url_for("home"))
     normalise_workspace_plan(plan, kind)
 
     if request.method == "POST":
-        _apply_workspace_overview(plan, kind)
-        _apply_workspace_dates(plan, kind)
-        _apply_workspace_people_and_picks(plan)
-        _apply_workspace_sections(plan)
-        _cleanup_workspace_lists(plan)
-        _refresh_extraction_flags(plan)
-        _replace_plan(kind, plan)
-        _sync_checklist_auto_headers(plan, kind)
-        active_tab = request.form.get("active_tab", "overview").strip() or "overview"
-        if active_tab not in {
-            "overview",
-            "bookings",
-            "tasks",
-            "packing",
-            "budget",
-            "documents",
-            "planner",
-            "assistant",
-        }:
-            active_tab = "overview"
-        if request.form.get("autosave") == "1":
-            return jsonify({"ok": True})
-        return redirect(url_for("trip_workspace", kind=kind, trip_id=trip_id) + f"#{active_tab}")
+        _save_workspace(plan, kind)
+        return _workspace_result(plan, kind, trip_id)
 
     return render_template(
         "trip_workspace.html", **_workspace_template_context(plan, kind, trip_id)
@@ -2748,8 +2649,9 @@ def import_itinerary(kind, trip_id):
         return jsonify({"ok": False, "error": "Trip not found"}), 404
     uploads = request.files.getlist("files") or request.files.getlist("file")
     uploads = [upload for upload in uploads if upload and upload.filename]
-    if not uploads:
-        return jsonify({"ok": False, "error": "Choose one or more files first"}), 400
+    pasted = request.form.get("confirmation", "").strip()
+    if not uploads and not pasted:
+        return jsonify({"ok": False, "error": "Choose a file or paste a confirmation."}), 400
     normalise_workspace_plan(plan, kind)
     summaries = [
         _import_itinerary_text(
@@ -2760,6 +2662,8 @@ def import_itinerary(kind, trip_id):
         )
         for upload in uploads
     ]
+    if pasted:
+        summaries.append(_import_itinerary_text(plan, pasted, "Pasted confirmation", ""))
     _replace_plan(kind, plan)
     documents = [summary["imported_document"] for summary in summaries]
     return jsonify(
@@ -2785,7 +2689,7 @@ def trip_pack(kind, trip_id):
         return redirect(url_for("home"))
     plan = _find_plan(kind, trip_id)
     if not plan:
-        return redirect(url_for("holiday_planning"))
+        return redirect(url_for("home"))
     normalise_workspace_plan(plan, kind)
     return render_template(
         "trip_pack.html",
@@ -2794,7 +2698,6 @@ def trip_pack(kind, trip_id):
         trip_id=trip_id,
         date_label=_workspace_date_label(kind, plan),
         travelers_display=_travelers_display(plan),
-        packing_text=packing_text(plan),
         budget_items=budget_items_for_plan(plan),
         budget_totals=budget_totals_by_currency(budget_items_for_plan(plan)),
     )
@@ -2809,17 +2712,26 @@ def delete_trip():
     return redirect(url_for("home"))
 
 
-TRIP_ENDPOINTS = {
-    "day_trip": "day_trip",
-    "weekend": "weekend",
-    "long_weekend": "long_weekend",
-    "extended": "extended",
-}
+@app.post("/trip/<kind>/<trip_id>/duplicate")
+def duplicate_trip(kind: str, trip_id: str) -> Response:
+    """Start a new trip from a saved destination. Needs: REQ-003, TEST-022."""
+    source = _find_plan(kind, trip_id) if kind in TRIP_KINDS else None
+    if not source:
+        return redirect(url_for("home"))
+    plan = _duplicate_plan_without_dates(kind, source)
+    plan["title"] = f"{source.get('title') or 'Trip'} (copy)"
+    for task in plan.get("task_items") or []:
+        task.update(status="To do", due="")
+    for item in plan.get("packing_items") or []:
+        if isinstance(item, dict):
+            item["packed"] = False
+    _replace_plan(kind, plan)
+    return redirect(url_for("trip_workspace", kind=kind, trip_id=plan["id"], _anchor="edit"))
 
 
 def _redirect_to_trip(kind, trip_id):
-    """Redirect to the classic form for a saved trip."""
-    return redirect(url_for(TRIP_ENDPOINTS[kind], trip=trip_id))
+    """Support old form clients that read the trip ID from the query string."""
+    return redirect(url_for(kind, trip=trip_id))
 
 
 def _save_trip_and_redirect(kind, plan):
@@ -2846,47 +2758,20 @@ def _handle_new_or_duplicate_request(kind):
     return _save_trip_and_redirect(kind, plan)
 
 
-def _resolve_classic_route_plan(kind):
-    """Return ``(plan, trip_id, redirect_response)`` for classic route GETs."""
+def _open_saved_trip(kind):
+    """Send bookmarks to the same editor as the home page."""
+    requested = _handle_new_or_duplicate_request(kind)
+    if requested:
+        return requested
     trip_id = request.args.get("trip")
-    plans = _get_plans(kind)
     if trip_id:
-        plan = _find_plan(kind, trip_id)
-        if plan:
-            return plan, trip_id, None
-        return None, None, redirect(url_for("holiday_planning"))
-    if not plans:
-        return None, None, None
+        if not _find_plan(kind, trip_id):
+            return redirect(url_for("holiday_planning"))
+        return redirect(url_for("trip_workspace", kind=kind, trip_id=trip_id))
+    plans = _get_plans(kind)
     if len(plans) == 1:
-        plan = plans[0]
-        return plan, plan.get("id"), None
-    return None, None, redirect(url_for("holiday_planning"))
-
-
-def _classic_template_context(kind, plan, trip_id):
-    """Shared context for classic trip templates."""
-    return {
-        "plan": plan,
-        "trip_id": trip_id,
-        "trip_kind": kind,
-        "accommodation_checkboxes": ACCOMMODATION_CHECKBOXES,
-        "transport_options": TRANSPORT_OPTIONS,
-        "traveler_options": TRAVELER_OPTIONS,
-        "holiday_type_options": HOLIDAY_TYPE_OPTIONS,
-        "travelers_display": _travelers_display(plan),
-        "checklist_pair_rows": _checklist_pair_rows_for_plan(kind, plan),
-        "things_to_do_options": THINGS_TO_DO_OPTIONS,
-        "things_library": _get_things_library(kind),
-        "calendar_dates": _calendar_dates_for_plan(kind, plan),
-        "plan_transport_list": _transport_list_for_form(plan),
-    }
-
-
-def _render_classic_trip(kind, template_name, plan, trip_id, **extra_context):
-    """Render one of the legacy trip forms with shared context."""
-    context = _classic_template_context(kind, plan, trip_id)
-    context.update(extra_context)
-    return render_template(template_name, **context)
+        return redirect(url_for("trip_workspace", kind=kind, trip_id=plans[0]["id"]))
+    return redirect(url_for("home"))
 
 
 def _date_trip_payload(kind, trip_id):
@@ -2904,7 +2789,7 @@ def _date_trip_payload(kind, trip_id):
     }
 
 
-def _date_trip_route(kind, template_name):
+def _date_trip_route(kind):
     """Shared classic route for day/weekend/long-weekend plans."""
     if request.method == "POST":
         trip_id = request.form.get("trip_id", "").strip()
@@ -2912,13 +2797,7 @@ def _date_trip_route(kind, template_name):
             return redirect(url_for("holiday_planning"))
         return _save_trip_and_redirect(kind, _date_trip_payload(kind, trip_id))
 
-    requested = _handle_new_or_duplicate_request(kind)
-    if requested:
-        return requested
-    plan, trip_id, route_redirect = _resolve_classic_route_plan(kind)
-    if route_redirect:
-        return route_redirect
-    return _render_classic_trip(kind, template_name, plan, trip_id)
+    return _open_saved_trip(kind)
 
 
 def _extended_trip_payload(trip_id):
@@ -2944,29 +2823,22 @@ def _extended_trip_route():
             return redirect(url_for("holiday_planning"))
         return _save_trip_and_redirect(kind, _extended_trip_payload(trip_id))
 
-    requested = _handle_new_or_duplicate_request(kind)
-    if requested:
-        return requested
-    plan, trip_id, route_redirect = _resolve_classic_route_plan(kind)
-    if route_redirect:
-        return route_redirect
-    legs = plan.get("legs") if plan else None
-    return _render_classic_trip(kind, "extended.html", plan, trip_id, legs=legs or [{}])
+    return _open_saved_trip(kind)
 
 
 @app.route("/day-trip", methods=["GET", "POST"])
 def day_trip():
-    return _date_trip_route("day_trip", "day_trip.html")
+    return _date_trip_route("day_trip")
 
 
 @app.route("/weekend", methods=["GET", "POST"])
 def weekend():
-    return _date_trip_route("weekend", "weekend.html")
+    return _date_trip_route("weekend")
 
 
 @app.route("/long-weekend", methods=["GET", "POST"])
 def long_weekend():
-    return _date_trip_route("long_weekend", "long_weekend.html")
+    return _date_trip_route("long_weekend")
 
 
 @app.route("/extended", methods=["GET", "POST"])

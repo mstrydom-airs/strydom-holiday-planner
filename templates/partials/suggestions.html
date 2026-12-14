@@ -1,0 +1,14 @@
+{% from 'partials/icons.html' import icon %}
+{% if task_ideas or suggestions.packing_items %}
+<details class="card suggestions" {% if not plan.task_items and not plan.packing_items %}open{% endif %}>
+  <summary>Suggestions for this trip</summary>
+  {% for group, title, ideas in [('task','Tasks',task_ideas|map(attribute='text')|list), ('packing','Packing',suggestions.packing_items)] if ideas %}
+  <h3>{{ title }}</h3>
+  <div class="actions">
+    {% for text in ideas %}
+    <button class="btn chip" type="button" data-suggest="{{ group }}" value="{{ text }}">{{ icon('plus', 15) }}{{ text }}</button>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</details>
+{% endif %}

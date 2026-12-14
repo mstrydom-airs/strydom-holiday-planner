@@ -1,39 +1,26 @@
-Mutation Testing Report
-=======================
+Mutation testing
+================
 
-We use `mutmut <https://mutmut.readthedocs.io/>`_ to verify that our tests
-actually catch regressions. Configuration lives in ``pyproject.toml``.
+Workspace presentation helpers, 14 December 2026
+-------------------------------------------------
 
-How to refresh
---------------
+An isolated Python 3.12 test copy ran the pinned mutmut 2.5.0 against
+``trip_planner/services/workspace.py`` using ``tests/test_workspace.py``.
+It detected 101 of 112 mutants (90.2%). The module exceeds the 70% target.
+This is a focused result. It does not measure all legacy routes. Python
+3.14 could not run this mutmut version because Pony fails to copy a counter.
 
-.. code-block:: bash
+Surviving cases
+---------------
 
-   mutmut run
-   mutmut html
+* Session token lifetime and the empty date fallback have the same visible
+  result for the tested short sessions and date values.
+* A changed date boundary is masked by the earlier in-progress branch.
+* Packing source metadata and malformed parallel field lists are outside the
+  tested visible item and tick assertions.
+* An alternate JavaScript media type, internal response streaming mode,
+  compression level, gzip timestamp and ETag handling can vary without
+  changing the decoded bytes checked in the test.
 
-The HTML report is written to ``html/`` (gitignored). Target mutation score is
-**≥ 70%**; surviving mutants must either be killed by new tests or recorded
-below with a rationale.
-
-Surviving mutants — rationale log
----------------------------------
-
-Latest run status
------------------
-
-Command attempted:
-``$env:PYTHONUTF8='1'; .\.venv\Scripts\Activate.ps1; python -m mutmut run``
-
-Result:
-Blocked before mutant execution on Python 3.14. The baseline pytest command ran,
-but ``mutmut==2.5.0`` failed while preparing source-file line metadata through
-``pony`` with ``TypeError: cannot pickle 'itertools.count' object``.
-
-Follow-up:
-Run mutation testing under Python 3.11 or 3.12, matching the project standard
-runtime, or upgrade the pinned mutation tooling after validating compatibility.
-No mutation score is claimed for this run.
-
-Surviving mutants:
-*(not available because mutation execution did not start)*
+The proxy regression test separately verifies that prefixed Home Assistant
+responses keep their original encoding.

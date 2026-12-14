@@ -1,680 +1,296 @@
-/**
- * Smart trip workspace tabs and repeatable booking/link rows.
- */
-(function () {
-  function initTabs() {
-    var tabs = document.querySelectorAll("[data-workspace-tab]");
-    var panels = document.querySelectorAll("[data-workspace-panel]");
-    if (!tabs.length || !panels.length) {
-      return;
-    }
-    var shell = document.querySelector(".workspace-shell");
-    var activeTabInput = document.querySelector("[data-active-tab-input]");
-    function activateTab(key) {
-      var hasMatch = Array.prototype.some.call(tabs, function (item) {
-        return item.getAttribute("data-workspace-tab") === key;
-      });
-      if (!hasMatch) {
-        return;
-      }
-      tabs.forEach(function (item) {
-        var active = item.getAttribute("data-workspace-tab") === key;
-        item.classList.toggle("is-active", active);
-      });
-      panels.forEach(function (panel) {
-        var active = panel.getAttribute("data-workspace-panel") === key;
-        panel.classList.toggle("is-active", active);
-        panel.hidden = !active;
-      });
-      if (shell) {
-        shell.setAttribute("data-active-tab", key);
-      }
-      if (activeTabInput) {
-        activeTabInput.value = key;
-      }
-      if (key === "budget") {
-        refreshBudgetExtract();
-      }
-    }
+// Serialise writes so a slower response can never undo a newer edit.
+(() => {
+  const form = document.querySelector(".workspace-shell");
+  const find = selector => document.querySelector(selector);
+  const status = find("[data-workspace-save-status]");
+  const retry = find("[data-retry]");
+  const pending = new Set();
+  const menu = find(".more");
+  const csrf = form.elements.csrf_token.value;
+  let timer;
+  let writing;
+  let busy = false;
+  let lastGroup;
 
-    tabs.forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        var key = tab.getAttribute("data-workspace-tab");
-        activateTab(key);
-      });
-    });
-    if (window.location.hash) {
-      activateTab(window.location.hash.slice(1));
-    } else {
-      activateTab("overview");
-    }
+  function message(text, failed = false) {
+    status.textContent = text;
+    status.classList.toggle("form-error", failed);
+    retry.hidden = !failed;
   }
 
-  function restorePendingBookingImport() {
-    var input = document.querySelector("[name='booking_import_text']");
-    if (!input) {
-      return;
-    }
-    var pending = window.localStorage.getItem("pendingBookingImport");
-    if (!pending) {
-      return;
-    }
-    input.value = input.value ? input.value + "\n\n" + pending : pending;
-    window.localStorage.removeItem("pendingBookingImport");
-    if (window.tripWorkspaceAutosave) {
-      window.tripWorkspaceAutosave();
-    }
+  function changed(group) {
+    pending.add(group);
+    if (group === "setup" || group === "bookings") lastGroup = group;
+    message("Saving…");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 500);
   }
 
-  function rowHasAnyValue(row) {
-    return Array.prototype.some.call(row.querySelectorAll("input, textarea, select"), function (field) {
-      return field.value;
+  function updateDates(data) {
+    if (pending.has("setup") || pending.has("bookings")) return;
+    const start = find("#setup .date-from");
+    const end = find("#setup .date-to");
+    const picker = find("[data-activity-date]");
+    start.value = data.start;
+    if (end) {
+      end.min = data.start;
+      end.value = data.end;
+    }
+    if (find("#daily").hidden || !picker.value) picker.value = data.start;
+    picker.dataset.start = data.start;
+    picker.dataset.end = data.end;
+    const rows = [...form.querySelectorAll(".booking-row")].filter(row =>
+      [...row.querySelectorAll("input, textarea, select")].some(field =>
+        !field.matches("[data-confidence],[data-currency]") && field.value));
+    if (rows.length !== data.dates.length) return;
+    rows.forEach((row, i) => {
+      const [from, to, missing] = data.dates[i];
+      const hint = row.querySelector("[data-missing]");
+      hint.hidden = !missing;
+      hint.textContent = missing ? "Missing " + missing : "";
+      row.querySelector("[name=booking_date]").value = from || "";
+      row.querySelector("[name=booking_end_date]").value = to || "";
     });
   }
 
-  function fillBookingRow(row, booking) {
-    Object.keys(booking).forEach(function (key) {
-      var field = row.querySelector("[name='booking_" + key + "']");
-      if (field && booking[key]) {
-        field.value = booking[key];
-      }
-    });
+  function refresh(data, groups) {
+    if (groups.has("setup") || groups.has("bookings")) {
+      find("[data-summary]").innerHTML = data.summary;
+      document.title = data.title + " — Strydom Travel Hub";
+      updateDates(data);
+    }
+    if (groups.has("setup") && !find("[data-shared] details[open]")) find("[data-shared]").innerHTML = data.shared;
+    if (groups.has("setup") || groups.has("bookings") || groups.has("itinerary")) {
+      const timeline = find("[data-timeline]");
+      const days = new Map([...timeline.querySelectorAll("[data-trip-day]")].map(day => [day.dataset.tripDay, day.open]));
+      const filters = [...timeline.querySelectorAll("select")].map(item => item.value);
+      timeline.innerHTML = data.timeline;
+      timeline.querySelectorAll("[data-trip-day]").forEach(day => {
+        if (days.has(day.dataset.tripDay)) day.open = days.get(day.dataset.tripDay);
+      });
+      timeline.querySelectorAll("select").forEach((item, i) => {
+        if ([...item.options].some(opt => opt.value === filters[i])) item.value = filters[i];
+      });
+      filterDays();
+    }
+    const ideas = find("[data-suggestions]");
+    const expanded = ideas.querySelector("details")?.open;
+    ideas.innerHTML = data.suggestions;
+    if (expanded !== undefined && ideas.firstElementChild) ideas.firstElementChild.open = expanded;
+    form.dispatchEvent(new Event("saved"));
   }
 
-  function normaliseBookingDate(value) {
-    var text = value.trim();
-    var iso = text.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
-    if (iso) {
-      return iso[1] + "-" + iso[2].padStart(2, "0") + "-" + iso[3].padStart(2, "0");
-    }
-    var slash = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
-    if (slash) {
-      return slash[3] + "-" + slash[2].padStart(2, "0") + "-" + slash[1].padStart(2, "0");
-    }
-    var month = text.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(20\d{2})\b/i);
-    if (!month) {
-      return "";
-    }
-    var months = {
-      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12"
-    };
-    return month[3] + "-" + months[month[2].slice(0, 3).toLowerCase()] + "-" + month[1].padStart(2, "0");
-  }
-
-  function extractBookingFromText(text) {
-    var lines = text.split(/\r?\n/).map(function (line) {
-      return line.trim();
-    }).filter(Boolean);
-    var category = "Other";
-    if (/\bflight|airline|departure|arrival|boarding|airport\b/i.test(text)) {
-      category = "Flight";
-    } else if (/\bhotel|resort|accommodation|check-?in|room\b/i.test(text)) {
-      category = "Accommodation";
-    } else if (/\bcaravan|powered site|site number|holiday park\b/i.test(text)) {
-      category = "Caravan stand";
-    } else if (/\bmovie|cinema\b/i.test(text)) {
-      category = "Movie";
-    } else if (/\btheatre|show|ticket|seat\b/i.test(text)) {
-      category = "Theatre / show";
-    } else if (/\brestaurant|dinner|reservation|table\b/i.test(text)) {
-      category = "Restaurant";
-    }
-
-    var reference = (text.match(/\b(?:confirmation|reference|reservation|booking|conf)\s*(?:number|no|#|:)?\s*([A-Z0-9-]{4,})\b/i) || [])[1] || "";
-    var website = (text.match(/https?:\/\/[^\s)]+/i) || [])[0] || "";
-    var phone = (text.match(/(?:\+?\d[\d\s().-]{7,}\d)/) || [])[0] || "";
-    var date = normaliseBookingDate(text);
-    var timeMatch = text.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
-    var addressLine = lines.find(function (line) {
-      return /\b(address|street|st\b|road|rd\b|avenue|ave\b|drive|dr\b|lane|ln\b|place|pl\b|boulevard|blvd)\b/i.test(line);
-    }) || "";
-    var name = lines.find(function (line) {
-      return !/^(dear|hello|hi|thank you|booking|confirmation|reservation|address|phone|email|date|time)[:\s]/i.test(line);
-    }) || "Imported booking";
-    if (category === "Flight") {
-      var flightNo = (text.match(/\b([A-Z]{2}\s?\d{2,4})\b/) || [])[1];
-      name = flightNo ? "Flight " + flightNo.replace(/\s+/, "") : name;
-    }
-    return {
-      category: category,
-      name: name,
-      date: date,
-      end_date: "",
-      time: timeMatch ? timeMatch[1].padStart(2, "0") + ":" + timeMatch[2] : "",
-      website: website,
-      reference: reference,
-      address: addressLine.replace(/^address\s*:\s*/i, ""),
-      notes: (phone ? "Phone: " + phone + "\n" : "") + text
-    };
-  }
-
-  function initBookingImport() {
-    var button = document.querySelector("[data-extract-booking]");
-    var input = document.querySelector("[name='booking_import_text']");
-    var status = document.querySelector("[data-booking-import-status]");
-    if (!button || !input) {
-      return;
-    }
-    button.addEventListener("click", function () {
-      var text = input.value.trim();
-      if (!text) {
-        if (status) {
-          status.textContent = "Paste the booking email first.";
-        }
-        return;
-      }
-      var rows = document.querySelectorAll("#booking-rows .booking-row");
-      var target = Array.prototype.find.call(rows, function (row) {
-        return !rowHasAnyValue(row);
-      });
-      var addButton = document.querySelector("[data-add-booking]");
-      if (!target && addButton) {
-        addButton.click();
-        rows = document.querySelectorAll("#booking-rows .booking-row");
-        target = rows[rows.length - 1];
-      }
-      if (!target) {
-        return;
-      }
-      fillBookingRow(target, extractBookingFromText(text));
-      if (status) {
-        status.textContent = "Booking details added.";
-      }
-      if (window.tripWorkspaceAutosave) {
-        window.tripWorkspaceAutosave();
-      }
-    });
-  }
-
-  function initDocumentImport() {
-    var panel = document.querySelector("[data-document-import-url]");
-    if (!panel) {
-      return;
-    }
-    var fileInput = panel.querySelector("[data-document-import-file]");
-    var noteInput = panel.querySelector("[data-document-import-note]");
-    var button = panel.querySelector("[data-document-import-btn]");
-    var status = panel.querySelector("[data-document-import-status]");
-    if (!fileInput || !button) {
-      return;
-    }
-    function scanSelectedFiles() {
-      var files = Array.prototype.slice.call(fileInput.files || []);
-      if (!files.length) {
-        if (status) {
-          status.textContent = "Choose one or more documents first.";
-        }
-        return;
-      }
-      var form = new FormData();
-      files.forEach(function (file) {
-        form.append("files", file);
-      });
-      form.append("note", noteInput ? noteInput.value.trim() : "");
-      button.disabled = true;
-      if (status) {
-        status.textContent = "Scanning " + files.length + " file(s) and filling tabs...";
-      }
-      window.fetch(panel.getAttribute("data-document-import-url"), {
-        method: "POST",
-        body: form
-      }).then(function (response) {
-        return response.json();
-      }).then(function (payload) {
-        if (!payload.ok) {
-          throw new Error(payload.error || "Import failed");
-        }
-        window.location.href = payload.redirect + "#documents";
-      }).catch(function (error) {
-        if (status) {
-          status.textContent = error.message || "Could not scan document.";
-        }
-        button.disabled = false;
-      });
-    }
-    button.addEventListener("click", scanSelectedFiles);
-    fileInput.addEventListener("change", scanSelectedFiles);
-  }
-
-  function initPlaceLookup() {
-    var panel = document.querySelector("[data-place-lookup-url]");
-    if (!panel) {
-      return;
-    }
-    var button = panel.querySelector("[data-place-lookup-btn]");
-    var status = panel.querySelector("[data-place-lookup-status]");
-    if (!button) {
-      return;
-    }
-    button.addEventListener("click", function () {
-      button.disabled = true;
-      if (status) {
-        status.textContent = "Looking up phone and website...";
-      }
-      window.fetch(panel.getAttribute("data-place-lookup-url"), {
-        method: "POST"
-      }).then(function (response) {
-        return response.json();
-      }).then(function (payload) {
-        if (!payload.ok) {
-          throw new Error(payload.error || "Lookup failed");
-        }
-        window.location.href = payload.redirect;
-      }).catch(function (error) {
-        if (status) {
-          status.textContent = error.message || "Could not look this up.";
-        }
-        button.disabled = false;
-      });
-    });
-  }
-
-  function restorePendingBookingRows() {
-    var raw = window.localStorage.getItem("pendingBookingRows");
-    if (!raw) {
-      return;
-    }
-    var bookings;
-    try {
-      bookings = JSON.parse(raw);
-    } catch (error) {
-      window.localStorage.removeItem("pendingBookingRows");
-      return;
-    }
-    if (!Array.isArray(bookings) || !bookings.length) {
-      window.localStorage.removeItem("pendingBookingRows");
-      return;
-    }
-    var addButton = document.querySelector("[data-add-booking]");
-    bookings.forEach(function (booking) {
-      var rows = document.querySelectorAll("#booking-rows .booking-row");
-      var target = Array.prototype.find.call(rows, function (row) {
-        return !rowHasAnyValue(row);
-      });
-      if (!target && addButton) {
-        addButton.click();
-        rows = document.querySelectorAll("#booking-rows .booking-row");
-        target = rows[rows.length - 1];
-      }
-      if (target) {
-        fillBookingRow(target, booking);
-      }
-    });
-    window.localStorage.removeItem("pendingBookingRows");
-    if (window.tripWorkspaceAutosave) {
-      window.tripWorkspaceAutosave();
-    }
-  }
-
-  function restorePendingRows(storageKey, rowSelector, fieldPrefix, addButtonSelector) {
-    var raw = window.localStorage.getItem(storageKey);
-    if (!raw) {
-      return;
-    }
-    var items;
-    try {
-      items = JSON.parse(raw);
-    } catch (error) {
-      window.localStorage.removeItem(storageKey);
-      return;
-    }
-    var addButton = addButtonSelector ? document.querySelector(addButtonSelector) : null;
-    items.forEach(function (item) {
-      var rows = document.querySelectorAll(rowSelector);
-      var target = Array.prototype.find.call(rows, function (row) {
-        return !rowHasAnyValue(row);
-      });
-      if (!target && addButton) {
-        addButton.click();
-        rows = document.querySelectorAll(rowSelector);
-        target = rows[rows.length - 1];
-      }
-      if (!target) {
-        return;
-      }
-      Object.keys(item).forEach(function (key) {
-        var field = target.querySelector("[name='" + fieldPrefix + "_" + key + "']");
-        if (field && item[key]) {
-          field.value = item[key];
-        }
-      });
-    });
-    window.localStorage.removeItem(storageKey);
-    if (window.tripWorkspaceAutosave) {
-      window.tripWorkspaceAutosave();
-    }
-  }
-
-  function initTripOverviewFilters() {
-    var typeFilter = document.querySelector("[data-trip-filter-type]");
-    var dateFilter = document.querySelector("[data-trip-filter-date]");
-    var rows = document.querySelectorAll(".compact-trip-row");
-    if (!typeFilter || !dateFilter || !rows.length) {
-      return;
-    }
-    function categoryMatch(type, category, isKey) {
-      if (type === "all") {
-        return true;
-      }
-      if (type === "key") {
-        return isKey;
-      }
-      var value = (category || "").toLowerCase();
-      if (type === "Flight") {
-        return value === "flight" || value === "flights";
-      }
-      if (type === "Accommodation") {
-        return value === "accommodation" || value === "stay" || value === "caravan stand";
-      }
-      if (type === "Activity") {
-        return value === "activity";
-      }
-      return value === type.toLowerCase();
-    }
-    function applyFilters() {
-      var type = typeFilter.value;
-      var date = dateFilter.value;
-      rows.forEach(function (row) {
-        var category = row.getAttribute("data-row-category");
-        var rowDate = row.getAttribute("data-row-date");
-        var isKey = row.getAttribute("data-row-key") === "1";
-        var typeMatch = categoryMatch(type, category, isKey);
-        var dateMatch = !date || rowDate === date;
-        row.hidden = !(typeMatch && dateMatch);
-      });
-      document.querySelectorAll("[data-trip-day]").forEach(function (day) {
-        var visibleRows = Array.prototype.some.call(
-          day.querySelectorAll(".compact-trip-row"),
-          function (row) {
-            return !row.hidden;
-          }
-        );
-        day.hidden = !visibleRows;
-      });
-    }
-    typeFilter.addEventListener("change", applyFilters);
-    dateFilter.addEventListener("change", applyFilters);
-    applyFilters();
-  }
-
-  function initDetailsPopovers() {
-    document.querySelectorAll(".compact-trip-more").forEach(function (details) {
-      var close = details.querySelector("[data-close-details]");
-      if (close) {
-        close.addEventListener("click", function (event) {
-          event.preventDefault();
-          details.open = false;
-        });
-      }
-    });
-  }
-
-  function initBackButton() {
-    var button = document.querySelector("[data-back-button]");
-    if (!button) {
-      return;
-    }
-    button.addEventListener("click", function () {
-      if (window.history.length > 1) {
-        window.history.back();
-      } else {
-        var home = document.querySelector("a.logo");
-        window.location.href = home ? home.getAttribute("href") : "/";
-      }
-    });
-  }
-
-  function initTaskCheckboxes() {
-    var form = document.querySelector("[data-task-autosave-url]");
-    var autosaveUrl = form ? form.getAttribute("data-task-autosave-url") : "";
-    var saveStatus = document.querySelector("[data-task-save-status]");
-    var taskList = document.querySelector(".task-compact-list");
-    function showSaveStatus(message) {
-      if (saveStatus) {
-        saveStatus.textContent = message;
-      }
-    }
-
-    function saveTaskStatus(row, checkbox, taskText) {
-      var text = taskText ? taskText.value.trim() : "";
-      var status = row ? row.querySelector("[data-task-status-hidden]") : null;
-      if (!autosaveUrl || !text) {
-        return Promise.resolve(null);
-      }
-      if (status) {
-        status.value = checkbox && checkbox.checked ? "Done" : "To do";
-      }
-      if (checkbox) {
-        checkbox.disabled = true;
-      }
-      showSaveStatus("Saving...");
-      return window.fetch(autosaveUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({
-          index: row ? row.getAttribute("data-task-row") : "",
-          text: text,
-          done: checkbox ? checkbox.checked : false
-        })
-      }).then(function (response) {
-        if (!response.ok) {
-          throw new Error("Task autosave failed");
-        }
-        return response.json();
-      }).then(function (data) {
-        if (row && data.index !== undefined && data.index !== null) {
-          row.setAttribute("data-task-row", data.index);
-        }
-        showSaveStatus("Saved");
-        return data;
-      }).finally(function () {
-        if (checkbox) {
-          checkbox.disabled = false;
-        }
-      });
-    }
-
-    function bindTaskCheckbox(checkbox) {
-      var row = checkbox.closest(".task-compact-row");
-      var status = row ? row.querySelector("[data-task-status-hidden]") : null;
-      var taskText = row ? row.querySelector("[name='task_text']") : null;
-      function syncStatus() {
-        if (status) {
-          status.value = checkbox.checked ? "Done" : "To do";
-        }
-      }
-      function autosaveStatus() {
-        syncStatus();
-        saveTaskStatus(row, checkbox, taskText).catch(function () {
-          checkbox.checked = !checkbox.checked;
-          syncStatus();
-          showSaveStatus("Could not save tick. Try again.");
-        });
-      }
-      checkbox.addEventListener("change", autosaveStatus);
-      syncStatus();
-    }
-
-    function addTaskRow(text, index) {
-      if (!taskList) {
-        return;
-      }
-      var existing = Array.prototype.some.call(
-        taskList.querySelectorAll("[name='task_text']"),
-        function (field) {
-          return field.value.trim().toLowerCase() === text.toLowerCase();
-        }
-      );
-      if (existing) {
-        return;
-      }
-      var row = document.createElement("div");
-      row.className = "task-compact-row";
-      row.setAttribute("data-task-row", index);
-      row.innerHTML = [
-        '<input type="hidden" name="task_owner" value="">',
-        '<input type="hidden" name="task_due" value="">',
-        '<input type="hidden" name="task_status" value="To do" data-task-status-hidden>',
-        '<input type="checkbox" data-task-done aria-label="Task done">',
-        '<input type="hidden" name="task_text">',
-        '<span class="task-compact-label"></span>'
-      ].join("");
-      row.querySelector("[name='task_text']").value = text;
-      row.querySelector(".task-compact-label").textContent = text;
-      var quickAdd = taskList.querySelector(".task-quick-add");
-      taskList.insertBefore(row, quickAdd || null);
-      bindTaskCheckbox(row.querySelector("[data-task-done]"));
-    }
-
-    function moveSuggestionToTasks(checkbox) {
-      var label = checkbox.closest(".check");
-      var text = checkbox.value.trim();
-      if (!checkbox.checked || !text || checkbox.getAttribute("data-saving") === "1") {
-        return;
-      }
-      checkbox.setAttribute("data-saving", "1");
-      checkbox.disabled = true;
-      saveTaskStatus(null, null, { value: text }).then(function (data) {
-        if (data && data.ok) {
-          addTaskRow(text, data.index);
-          if (label) {
-            label.remove();
-          }
-        }
-      }).catch(function () {
-        checkbox.checked = false;
-        checkbox.disabled = false;
-        checkbox.removeAttribute("data-saving");
-        showSaveStatus("Could not add item. Try again.");
-      });
-    }
-
-    document.querySelectorAll("[data-task-done]").forEach(function (checkbox) {
-      if (checkbox.hasAttribute("data-inline-autosave")) {
-        return;
-      }
-      bindTaskCheckbox(checkbox);
-    });
-
-    document.querySelectorAll("[data-task-suggestion]").forEach(function (checkbox) {
-      if (checkbox.hasAttribute("data-inline-autosave")) {
-        return;
-      }
-      checkbox.addEventListener("change", function () {
-        moveSuggestionToTasks(checkbox);
-      });
-      if (checkbox.checked) {
-        moveSuggestionToTasks(checkbox);
-      }
-    });
-  }
-
-  function initWorkspaceAutosave() {
-    var form = document.querySelector(".workspace-shell");
-    var status = document.querySelector("[data-workspace-save-status]");
-    if (!form) {
-      return;
-    }
-    var timer = null;
-    var request = null;
-    function saveNow() {
-      if (request) {
-        request.abort();
-      }
-      request = new AbortController();
-      if (status) {
-        status.textContent = "Saving...";
-      }
-      var data = new FormData(form);
+  async function save() {
+    while (pending.size) {
+      const groups = new Set(pending);
+      const data = new FormData(form);
+      if (lastGroup) data.set("active_tab", lastGroup === "setup" ? "overview" : "bookings");
+      lastGroup = null;
       data.set("autosave", "1");
-      window.fetch(form.action, {
-        method: "POST",
-        body: data,
-        signal: request.signal
-      }).then(function (response) {
-        return response.json();
-      }).then(function (payload) {
-        if (!payload.ok) {
-          throw new Error("Save failed");
-        }
-        if (status) {
-          status.textContent = "Saved";
-        }
-      }).catch(function (error) {
-        if (error && error.name === "AbortError") {
-          return;
-        }
-        if (status) {
-          status.textContent = "Could not save. Use Save now.";
-        }
-      });
-    }
-    function schedule() {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(saveNow, 700);
-    }
-    function onEdit(event) {
-      if (event.target && event.target.closest("[data-inline-autosave], [data-no-autosave]")) {
-        return;
+      for (const group of groups) data.append("changed", group);
+      const invalid = [...form.querySelectorAll("input:invalid, select:invalid, textarea:invalid")].find(el => groups.has(el.closest("[data-group]")?.dataset.group));
+      if (invalid) {
+        message("Check the highlighted field", true);
+        return false;
       }
-      schedule();
+      pending.clear();
+      try {
+        const response = await fetch(form.action, {method: "POST", body: data});
+        if (!response.ok) throw new Error("Save failed");
+        const result = await response.json();
+        if (!result.ok) throw new Error("Save failed");
+        refresh(result, groups);
+      } catch {
+        for (const group of groups) pending.add(group);
+        message("Changes not saved", true);
+        return false;
+      }
     }
-    form.addEventListener("input", onEdit);
-    form.addEventListener("change", onEdit);
-    window.tripWorkspaceAutosave = schedule;
+    message("Saved just now");
+    return true;
   }
 
-  function initBudgetEditors() {
-    document.querySelectorAll("[data-budget-edit-row]").forEach(function (row) {
-      var confidence = row.querySelector("[name='budget_status']");
-      if (!confidence) {
-        return;
-      }
-      confidence.addEventListener("change", function () {
-        row.classList.toggle("budget-confirmed", confidence.value === "confirmed");
-        row.classList.toggle("budget-estimated", confidence.value !== "confirmed");
+  function flush() {
+    clearTimeout(timer);
+    if (!writing && pending.size) writing = save().finally(() => { writing = null; });
+    return writing || Promise.resolve(true);
+  }
+
+  form.addEventListener("input", event => {
+    const field = event.target;
+    if (!field.name && field.type !== "checkbox") return;
+    changed(field.closest("[data-group]").dataset.group);
+  });
+  form.addEventListener("submit", event => { event.preventDefault(); flush(); });
+  retry.addEventListener("click", () => {
+    const invalid = form.querySelector("input:invalid, select:invalid, textarea:invalid");
+    if (!invalid) return flush();
+    if (invalid.closest("#setup")) editTrip(true);
+    else showTab(invalid.closest("[data-group]").dataset.group);
+    for (let p = invalid.parentElement; p; p = p.parentElement) if (p.matches("details")) p.open = true;
+    invalid.reportValidity();
+  });
+  window.addEventListener("beforeunload", event => {
+    if (writing || pending.size || busy) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+  document.addEventListener("click", async event => {
+    const link = event.target.closest("a[href]");
+    if (!link || link.target || event.ctrlKey || event.metaKey || (!pending.size && !writing)) return;
+    event.preventDefault();
+    if (await flush()) location.assign(link.href);
+  });
+  document.addEventListener("submit", async event => {
+    const other = event.target;
+    if (other === form) return;
+    event.preventDefault();
+    if (other.dataset.confirm && !confirm(other.dataset.confirm)) return;
+    if (await flush()) other.submit();
+  });
+
+  function editTrip(open) {
+    find("#setup").hidden = !open;
+    find("[data-edit-trip]").setAttribute("aria-expanded", String(open));
+    if (open) form.elements.title.focus();
+    else find("[data-edit-trip]").focus();
+  }
+  find("[data-edit-trip]").onclick = () => editTrip(find("#setup").hidden);
+  find("[data-done-setup]").onclick = async () => { if (await flush()) editTrip(false); };
+  document.addEventListener("click", event => { if (!menu.contains(event.target)) menu.open = false; });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+
+  const select = bindTabs(find(".workspace-tabs"), tab => {
+    const key = tab.dataset.workspaceTab;
+    form.elements.active_tab.value = key;
+    find("[data-shared]").hidden = key !== "checklist";
+    history.replaceState(null, "", "#" + key);
+    if (find(".workspace-tabs").getBoundingClientRect().top <= 1) {
+      find(".workspace-tabs").scrollIntoView();
+    }
+  });
+  function showTab(key) {
+    const keys = { tasks: "checklist", packing: "checklist", documents: "bookings", budget: "bookings" };
+    const target = keys[key] || key;
+    select([...find(".workspace-tabs").children].find(tab => tab.dataset.workspaceTab === target) || find("#tab-itinerary"));
+    if (key === "edit") editTrip(true);
+    if (key === "planner") find("[data-edit-day]").click();
+    if (key === "assistant") find("#notes").open = true;
+    if (key === "documents") find("[data-show-import]").click();
+    if (key === "budget") find("#budget").scrollIntoView();
+    form.dispatchEvent(new Event("tabshown"));
+  }
+  window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+  document.addEventListener("DOMContentLoaded", () => showTab(location.hash.slice(1)));
+  form.addEventListener("click", event => {
+    if (event.target.closest("[data-go-bookings]")) {
+      showTab("bookings");
+      find("[data-add-booking]").click();
+    }
+    if (event.target.closest("[data-close-details]")) event.target.closest("details").open = false;
+  });
+
+  function filterDays() {
+    if (!find("[data-trip-filter-type]")) return;
+    const filter = find("[data-trip-filter-type]").value;
+    const date = find("[data-trip-filter-date]").value;
+    let count = 0;
+    form.querySelectorAll("[data-trip-day]").forEach(day => {
+      day.querySelectorAll(".event").forEach(row => {
+        const category = row.dataset.category;
+        const matches = filter === "all" || filter === category ||
+          (filter === "key" && category !== "activity") ||
+          (filter === "stay" && ["accommodation", "caravan stand"].includes(category));
+        row.hidden = !matches;
       });
+      const shown = day.querySelector(".event:not([hidden])");
+      if (shown) day.querySelector(".day-title").textContent =
+        filter === "all" ? day.querySelector(".day-title").dataset.original : shown.querySelector("strong").textContent;
+      day.hidden = !shown || Boolean(date && date !== day.dataset.tripDay);
+      if (!day.hidden) count++;
+      if (date && !day.hidden) day.open = true;
     });
+    find("[data-no-events]").hidden = count > 0;
   }
+  find("[data-timeline]").addEventListener("change", filterDays);
 
-  function addTemplate(buttonSelector, targetSelector, templateSelector) {
-    var button = document.querySelector(buttonSelector);
-    var target = document.querySelector(targetSelector);
-    var template = document.querySelector(templateSelector);
-    if (!button || !target || !template) {
+  // Flush edits before an import, lookup or stay removal rewrites the saved trip.
+  async function action(url, body, feedback) {
+    if (busy) return;
+    busy = true;
+    if (!(await flush())) {
+      busy = false;
       return;
     }
-    button.addEventListener("click", function () {
-      target.appendChild(template.content.cloneNode(true));
-    });
+    form.inert = true;
+    message("Updating bookings…");
+    try {
+      const response = await fetch(url, {method: "POST", headers: {"X-CSRFToken": csrf}, body});
+      const result = await response.json();
+      if (!result.ok) throw new Error(result.error);
+      busy = false;
+      try {
+        if (feedback) sessionStorage.setItem("tripImport", JSON.stringify(result.summary));
+      } catch { /* The import is saved even when storage is disabled. */ }
+      history.replaceState(null, "", "#bookings");
+      location.reload();
+    } catch (error) {
+      busy = false;
+      form.inert = false;
+      message("Update failed. Try again.");
+      if (feedback) feedback.textContent = error.message || "Check the files and try again.";
+    }
   }
-
-  function run() {
-    initTabs();
-    initWorkspaceAutosave();
-    restorePendingBookingImport();
-    addTemplate("[data-add-booking]", "#booking-rows", "#booking-row-template");
-    addTemplate("[data-add-link]", "#link-rows", "#link-row-template");
-    initBookingImport();
-    initDocumentImport();
-    initPlaceLookup();
-    restorePendingBookingRows();
-    restorePendingRows("pendingLinkRows", ".link-row", "link", "[data-add-link]");
-    restorePendingRows("pendingDocumentRows", ".document-row", "document", "");
-    initTripOverviewFilters();
-    initDetailsPopovers();
-    initBackButton();
-    initTaskCheckboxes();
-    initBudgetEditors();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", run);
-  } else {
-    run();
-  }
+  form.addEventListener("click", event => {
+    const remove = event.target.closest("[data-delete-stay]");
+    if (remove && confirm(remove.dataset.confirm)) {
+      const row = remove.closest(".booking-row");
+      const body = new FormData();
+      for (const [key, name] of [["name", "name"], ["start","date"], ["end", "end_date"]]) {
+        body.set("stay_" + key, row.querySelector("[name=booking_" + name + "]").value);
+      }
+      action(remove.dataset.deleteStay, body);
+    }
+  });
+  const lookup = find("[data-lookup]");
+  if (lookup) lookup.onclick = () => action(lookup.dataset.lookup, null);
+  const panel = find("#import");
+  const feedback = find("[data-document-import-status]");
+  find("[data-show-import]").onclick = event => {
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) find("[data-paste]").focus();
+  };
+  find("[data-extract-booking]").onclick = () => {
+    const confirmation = find("[data-paste]").value.trim();
+    if (!confirmation) {
+      feedback.textContent = "Paste the confirmation first.";
+      return;
+    }
+    const body = new FormData();
+    body.set("confirmation", confirmation);
+    action(panel.dataset.documentImportUrl, body, feedback);
+  };
+  find("[data-document-import-file]").onchange = event => {
+    if (!event.target.files.length) return;
+    const body = new FormData();
+    for (const file of event.target.files) body.append("files", file);
+    event.target.value = "";
+    action(panel.dataset.documentImportUrl, body, feedback);
+  };
+  try {
+    const summary = JSON.parse(sessionStorage.getItem("tripImport"));
+    if (summary) {
+      sessionStorage.removeItem("tripImport");
+      message("Imported · " + summary.bookings + " bookings · " + summary.activities + " activities");
+    }
+  } catch { /* Private browsing can disable session storage. */ }
+  window.workspaceEdits = { changed, flush };
 })();

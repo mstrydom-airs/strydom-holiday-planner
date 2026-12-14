@@ -35,10 +35,8 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: SPEC-003
    :verifies: TEST-002, TEST-005, TEST-006, TEST-007, TEST-012, TEST-013
 
-   A user can open ``/holiday-planning`` to start a new holiday plan, reuse an
-   existing destination name, or duplicate a saved plan. Duplicate plans must
-   receive a fresh identifier, keep useful planning details, and clear dates so
-   the copied plan can be scheduled independently.
+   A user can create a plan from My trips or duplicate an existing one
+   from its trip menu. A copy starts with a fresh ID and open dates.
 
 .. req:: Keep trip planning aids searchable and reusable
    :id: REQ-004
@@ -64,11 +62,10 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: REQ-003, REQ-004
    :verifies: TEST-005, TEST-011, TEST-012, TEST-013, TEST-015
 
-   The planning hub presents clear destination and trip-length controls, visible
-   labels, holiday imagery, and copy that explains when dates will be set on the
-   destination-specific trip page.
+   New trip offers labelled fields for the trip name, type, length, dates,
+   family and guests. A day trip only needs a single date.
 
-.. req:: At a glance month timeline and rail
+.. req:: Family trip timeline
    :id: REQ-005
    :status: implemented
    :priority: medium
@@ -78,12 +75,10 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: SPEC-005
    :verifies: TEST-016, TEST-017
 
-   The home At a glance list groups saved trips by calendar month with section
-   headings, a sticky month rail (similar to Google Photos), scroll-synced
-   highlighting, and jump-to-month on click. Undated trips appear under an
-   Undated section at the end.
+   The home list shows upcoming trips for the selected family and keeps
+   past trips in a separate disclosure.
 
-.. uc:: At a glance month navigation
+.. uc:: Family trip navigation
    :id: UC-002
    :status: implemented
    :priority: medium
@@ -93,9 +88,8 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: REQ-005
    :verifies: TEST-017
 
-   Users can see which month they are viewing, use a vertical month rail to jump
-   to that month, and activate controls with the keyboard. On narrow viewports the
-   rail hides and month headings remain in the main column.
+   Select either family with the mouse or arrow keys. Read the title
+   and dates before opening a trip. Return to the selected family on Back.
 
 .. req:: Smart trip workspace
    :id: REQ-006
@@ -123,11 +117,9 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: REQ-006
    :verifies: TEST-019
 
-   The home page lets users start a smart trip by selecting trip length/time
-   separately from trip or booking type, such as ``Caravan trip`` plus
-   ``Long weekend``. The workspace presents a responsive mixed dashboard with tabs for bookings,
-   family tasks, packing, budget, documents, planner notes, and assistant
-   suggestions tailored to the selected planner profile.
+   The home page separates trip length from trip type. Inside a trip, people
+   can add a daily activity, import bookings and choose task and packing
+   suggestions from three sections.
 
 .. req:: Family copies on the home page
    :id: REQ-007
@@ -141,7 +133,7 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
 
    Each upcoming trip shows only the family it belongs to. Two saved plans may
    share a name so Mario & Esme and Reuben & Vanessa can each keep their own
-   copy. Clear saved plans deletes only the plans the user selects.
+   copy. Deleting a trip from its own menu requires confirmation.
 
 .. uc:: Choose which saved plans to delete
    :id: UC-004
@@ -153,4 +145,30 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    :links: REQ-007
    :verifies: TEST-021
 
-   The clear-plans page lists saved plans and removes only the ticked ones.
+   Open More trip actions and choose Delete Trip. Cancel keeps the trip.
+   Confirm removes that trip and returns to the family list.
+
+.. req:: One trip workspace
+   :id: REQ-008
+   :status: verified
+   :priority: high
+   :source: family planner redesign
+   :owner: Trip Planner maintainer
+   :links: SPEC-008, TEST-022
+
+   My trips, search results and legacy saved links must open the same trip
+   editor. Itinerary, Bookings and Checklist fit side by side at 320 pixels.
+   Editing a group must preserve values in the other groups.
+
+.. uc:: Plan a trip on a phone
+   :id: UC-005
+   :status: verified
+   :priority: high
+   :source: family planner redesign
+   :owner: Trip Planner maintainer
+   :links: REQ-008
+   :verifies: TEST-022
+
+   Create a trip, add an activity on a blank date, add a booking and tick a
+   packing item. Reopen from search and find all edits. Retry a failed save
+   without typing again.

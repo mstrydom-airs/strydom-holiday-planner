@@ -1,12 +1,23 @@
+{% set previous = namespace(art='') %}
 <ul class="home-trip-list">
   {% for item in trips %}
-  <li class="home-trip-row">
-    <a class="home-trip-link" href="{{ url_for('trip_workspace', kind=item.kind, trip_id=item.plan.id) }}">
-      {% if item.plan.travelers_other|default('')|trim %}
-      <span class="home-trip-guests">With {{ item.plan.travelers_other }}</span>
-      {% endif %}
-      <span class="home-trip-date">{{ item.date_label }}</span>
-      <span class="home-trip-title">{{ item.plan.title or 'Trip' }}</span>
+  {% set plan = item.plan %}
+  {% set timing = plan|trip_timing(item.kind) %}
+  {% set art = timing.art if previous.art != timing.art else ('palms' if timing.art != 'palms' else 'bay') %}
+  {% set previous.art = art %}
+  <li>
+    <a class="home-trip-link" href="{{ url_for('trip_workspace', kind=item.kind, trip_id=plan.id) }}">
+      <span class="postcard art-{{ art }}" aria-hidden="true"></span>
+      <span class="trip-copy">
+        <span class="home-trip-title">{{ plan.title or 'Trip' }}</span>
+        <span class="home-trip-date">{{ icon('date', 16) }}{{ item.date_label }}</span>
+        {% if item.travelers %}<span class="home-trip-date">{{ icon('people', 16) }}{{ item.travelers }}</span>{% endif %}
+      </span>
+      <span class="trip-facts">
+        {% if timing.duration %}<span class="duration">{{ icon('moon', 16) }}{{ timing.duration }}</span>{% endif %}
+        {% if timing.when %}<span class="countdown {{ 'current' if timing.current }}">{{ timing.when }}</span>{% endif %}
+      </span>
+      {{ icon('right', 18) }}
     </a>
   </li>
   {% endfor %}

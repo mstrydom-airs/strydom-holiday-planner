@@ -1,93 +1,92 @@
 {% extends "base.html" %}
-{% block title %}Home — Strydom Travel Hub{% endblock %}
+{% block title %}My trips — Strydom Travel Hub{% endblock %}
 {% block content %}
-<h1 class="visually-hidden">Strydom Travel Hub</h1>
-<details class="smart-start-card plan-trip-card">
-  <summary>Plan a Trip</summary>
-  <form method="post" action="{{ url_for('smart_trip_new') }}" class="smart-start-form">
-    <div class="smart-start-top">
-      <label class="field smart-trip-name-field">
-        <input type="text" name="title" placeholder="Trip Name" aria-label="Trip name">
-      </label>
-      <label class="field">
-        <select name="plan_category" aria-label="Trip or booking type">
+<section class="upcoming-summary" data-household-tabs>
+  <div class="coast">
+    <h1>My trips</h1>
+    <div class="household-tabs" role="tablist" aria-label="Whose trips">
+      {% for key, label in going_person_options %}
+      <button type="button" role="tab" id="family-{{ key }}" aria-controls="trips-{{ key }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}" data-household-tab="{{ key }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% for key, trips, past_trips in [('mario_esme', mario_trips, mario_past), ('reuben_vanessa', reuben_trips, reuben_past)] %}
+  {% if past_trips is undefined %}
+    {# Older list providers still supply a single sequence with finished flags. #}
+    {% set past_trips = trips|selectattr('finished')|list|reverse|list %}
+    {% set trips = trips|rejectattr('finished')|list %}
+  {% endif %}
+  <div role="tabpanel" id="trips-{{ key }}" aria-labelledby="family-{{ key }}" data-household-panel="{{ key }}" {% if not loop.first %}hidden{% endif %}>
+    <div class="section-heading">
+      <h2>Upcoming trips <span class="count">{{ trips|length }}</span></h2>
+      {% if trips|length > 1 %}<span class="muted small">Earliest first</span>{% endif %}
+    </div>
+    {% if trips %}
+    {% include 'partials/home_trip_list.html' %}
+    {% else %}
+    <div class="card empty">
+      <h3>No upcoming trips</h3>
+      <p>Start with a destination and add your bookings as you go.</p>
+      <a class="btn primary" href="{{ url_for('home', new=1) }}" data-new-trip>{{ icon('plus') }}New trip</a>
+    </div>
+    {% endif %}
+    {% if past_trips %}
+    <details class="past-trips">
+      <summary>Past trips</summary>
+      {% with trips=past_trips %}{% include 'partials/home_trip_list.html' %}{% endwith %}
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<dialog id="new-trip" aria-labelledby="create-title">
+  <div class="section-heading">
+    <h2 id="create-title">New trip</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="Close">{{ icon('close') }}</button>
+  </div>
+  <form method="post" action="{{ url_for('smart_trip_new') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field">Trip name
+      <input name="title" type="text" placeholder="Where are you going?" required autofocus>
+    </label>
+    <div class="row two">
+      <label class="field">Trip type
+        <select name="plan_category">
           {% for option in trip_category_options %}
-          <option value="{{ option }}" {% if option == 'Accor Unit' %}selected{% endif %}>{{ option }}</option>
+          <option {% if option == 'Accor Unit' %}selected{% endif %}>{{ option }}</option>
           {% endfor %}
         </select>
       </label>
-      <label class="field">
-        <select name="trip_kind" aria-label="Trip length or time">
+      <label class="field">Trip length
+        <select name="trip_kind">
           {% for value, label in trip_length_options %}
           <option value="{{ value }}" {% if value == 'weekend' %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </label>
-      <div class="field smart-date-range" data-date-range-picker aria-label="Trip dates">
-        <input type="hidden" name="start_date" value="{{ today_iso }}" data-range-start>
-        <input type="hidden" name="end_date" value="{{ today_iso }}" data-range-end>
-        <button type="button" class="date-range-trigger" data-range-trigger aria-expanded="false">
-          <span data-range-label>{{ today_iso }} to {{ today_iso }}</span>
-        </button>
-        <div class="date-range-popover" data-range-popover hidden>
-          <div class="date-range-head">
-            <button type="button" class="btn btn-ghost date-range-nav" data-range-prev aria-label="Previous month">‹</button>
-            <strong data-range-month></strong>
-            <button type="button" class="btn btn-ghost date-range-nav" data-range-next aria-label="Next month">›</button>
-          </div>
-          <div class="date-range-weekdays" aria-hidden="true">
-            <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
-          </div>
-          <div class="date-range-grid" data-range-grid></div>
-        </div>
-      </div>
     </div>
-    <div class="smart-going-submit-row" aria-label="Who is going">
-      <fieldset class="smart-going-field" aria-label="Who is going">
-        <legend>Who is going?</legend>
-        <div class="smart-going-checks">
-          {% for value, label in going_person_options %}
-          <label class="check">
-            <input type="radio" name="travelers" value="{{ value }}" {% if value == 'mario_esme' %}checked{% endif %}>
-            <span>{{ label }}</span>
-          </label>
-          {% endfor %}
-        </div>
-        <label class="field smart-companion-field">
-          <span>Anyone joining this group?</span>
-          <input type="text" name="travelers_other" placeholder="Friend or guest names (optional)">
-        </label>
-      </fieldset>
-      <button type="submit" class="btn btn-primary">Create smart trip</button>
+    <div class="row two date-range-pair">
+      <label class="field">Start date<input type="date" class="date-from" name="start_date" value="{{ today_iso }}"></label>
+      <label class="field">End date<input type="date" class="date-to" name="end_date" value="{{ today_iso }}"></label>
+    </div>
+    <fieldset>
+      <legend>Who’s going?</legend>
+      <div class="choices">
+        {% for value, label in going_person_options %}
+        <label class="check"><input type="radio" name="travelers" value="{{ value }}" {% if loop.first %}checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <label class="field">Other travellers (optional)
+      <input type="text" name="travelers_other" placeholder="Names of friends or guests">
+    </label>
+    <div class="actions end">
+      <button class="btn" type="button" data-close-dialog>Cancel</button>
+      <button class="btn primary" type="submit">Create trip</button>
     </div>
   </form>
-</details>
-
-<section class="holiday-summary upcoming-summary" data-household-tabs>
-  <h2 class="summary-heading" id="at-a-glance-heading">Upcoming trips</h2>
-  <div class="household-tabs" role="tablist" aria-label="Whose trips">
-    <button type="button" class="household-tab is-active" role="tab" aria-selected="true" data-household-tab="mario_esme">Mario &amp; Esme</button>
-    <button type="button" class="household-tab" role="tab" aria-selected="false" data-household-tab="reuben_vanessa">Reuben &amp; Vanessa</button>
-  </div>
-  <div data-household-panel="mario_esme">
-    {% if mario_trips %}
-    {% with trips=mario_trips %}{% include 'partials/home_trip_list.html' %}{% endwith %}
-    {% else %}
-    <p class="muted glance-empty">No upcoming trips for Mario &amp; Esme.</p>
-    {% endif %}
-  </div>
-  <div data-household-panel="reuben_vanessa" hidden>
-    {% if reuben_trips %}
-    {% with trips=reuben_trips %}{% include 'partials/home_trip_list.html' %}{% endwith %}
-    {% else %}
-    <p class="muted glance-empty">No upcoming trips for Reuben &amp; Vanessa.</p>
-    {% endif %}
-  </div>
-</section>
-{% endblock %}
-
-{% block extra_scripts %}
-  {% if glance_enriched and glance_rail|length > 0 %}
-  <script src="{{ url_for('static', filename='js/glance-timeline.js') }}"></script>
-  {% endif %}
+</dialog>
 {% endblock %}

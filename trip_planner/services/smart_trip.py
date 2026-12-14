@@ -1,8 +1,6 @@
 """Helpers for the unified smart trip workspace.
 
-The first version is deterministic: it behaves like an assistant by combining
-trip type, selected transport/accommodation, and past choices. A later external
-AI integration can replace or extend these helpers without changing templates.
+Suggestions are opt-in. Opening a saved trip must never recreate a removed task.
 
 Needs: REQ-006, SPEC-006, IMPL-006, TEST-018
 """
@@ -138,7 +136,6 @@ def normalise_workspace_plan(plan: dict[str, Any], kind: str) -> dict[str, Any]:
     plan.setdefault("packing_items", [])
     plan.setdefault("assistant_notes", "")
     plan.setdefault("important_links", [])
-    add_typical_trip_tasks(plan, kind)
     return plan
 
 

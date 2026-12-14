@@ -1,0 +1,65 @@
+{% macro choices(label, name, options, selected) %}
+<fieldset>
+  <legend>{{ label }}</legend>
+  <div class="choices">
+    {% for option in (options + selected)|unique|list %}
+    <label class="check"><input type="checkbox" name="{{ name }}" value="{{ option }}" {% if option in selected %}checked{% endif %}>{{ option }}</label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+<div class="section-heading"><h2>Trip details</h2><button type="button" class="btn primary" data-done-setup>Done</button></div>
+<div class="row two">
+  <label class="field">Trip name<input type="text" name="title" value="{{ plan.title or '' }}" required></label>
+  <label class="field">Trip type
+    <select name="plan_category">
+      {% for option in ([plan.plan_category] + trip_category_options)|unique %}
+      <option>{{ option }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</div>
+{% set extended = trip_kind == 'extended' %}
+<div class="row two date-range-pair">
+  <label class="field">Start date
+    <input type="date" class="date-from" name="{{ 'trip_start' if extended else 'start_date' }}" value="{{ day_start }}">
+  </label>
+  {% if trip_kind != 'day_trip' %}
+  <label class="field">End date
+    <input type="date" class="date-to" name="{{ 'trip_end' if extended else 'end_date' }}" value="{{ day_end }}">
+  </label>
+  {% endif %}
+</div>
+<fieldset>
+  <legend>Who’s going?</legend>
+  {% set people = plan.travelers or [] %}
+  <div class="choices">
+    {% for value, label in traveler_options %}
+    <label class="check"><input type="checkbox" name="travelers" value="{{ value }}" {% if value in people %}checked{% endif %}>{{ label }}</label>
+    {% endfor %}
+    {% for value in people if value not in dict(traveler_options) %}
+    <label class="check"><input type="checkbox" name="travelers" value="{{ value }}" checked>{{ value|replace('_', ' ')|title }}</label>
+    {% endfor %}
+  </div>
+</fieldset>
+<label class="field">Other travellers
+  <input name="travelers_other" value="{{ plan.travelers_other or '' }}" placeholder="Names of friends or guests">
+</label>
+<details class="subsection">
+  <summary>Transport and accommodation</summary>
+  <div class="stack">
+    {{ choices('Transport', 'transport', transport_options, plan.transport_overall or plan.transport or []) }}
+    {{ choices('Accommodation', 'accommodation', accommodation_checkboxes, plan.accommodation or []) }}
+    <label class="field">Named places<textarea name="accommodation_places" rows="2">{{ plan.accommodation_places or '' }}</textarea></label>
+    <label class="field">Transport notes<textarea name="transport_extra" rows="2">{{ plan.transport_extra or '' }}</textarea></label>
+  </div>
+</details>
+<details class="subsection">
+  <summary>Activity preferences</summary>
+  <div class="stack">
+    {% set selected = (plan.holiday_types or []) + (plan.things_to_do_picks or []) %}
+    {{ choices('Interests', 'things_to_do', holiday_type_options + things_to_do_options, selected) }}
+    <input type="hidden" name="combined_activities" value="1">
+    <label class="field">Other activity<input name="things_to_do_new" placeholder="Winery tour, aquarium, golf…"></label>
+  </div>
+</details>

@@ -1,0 +1,19 @@
+{% if shared_lists %}
+<details class="card">
+  <summary>Shared travel lists</summary>
+  <p class="muted">These lists apply to every trip using the same transport and accommodation.</p>
+  {% for row in shared_lists %}
+  <form class="stack" action="{{ url_for('save_checklist') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="return_to" value="{{ trip_kind }}">
+    <input type="hidden" name="trip_id" value="{{ trip_id }}">
+    <input type="hidden" name="pair_transport" value="{{ row.transport }}">
+    <input type="hidden" name="pair_accommodation" value="{{ row.accommodation }}">
+    <label class="field">{{ row.transport }} + {{ row.accommodation }}
+      <textarea name="checklist_content" rows="5">{{ row.content }}</textarea>
+    </label>
+    <button class="btn" type="submit">Update shared list</button>
+  </form>
+  {% endfor %}
+</details>
+{% endif %}

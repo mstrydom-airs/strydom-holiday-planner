@@ -11,6 +11,7 @@ ID, and link it to the requirement(s) it serves.
    template
    0001-record-architecture-decisions
    0002-store-plans-in-sqlite
+   0003-single-trip-workspace
 
 .. needtable::
    :types: adr

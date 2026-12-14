@@ -1,0 +1,63 @@
+{% from 'partials/icons.html' import icon %}
+{% if key_timeline_days %}
+<div class="filters actions">
+  <label class="filter">{{ icon('filter', 17) }}
+    <select data-trip-filter-type aria-label="Show events">
+      <option value="all" selected>Full itinerary</option>
+      <option value="key">Bookings only</option>
+      <option value="stay">Accommodation</option>
+      <option value="flight">Flights</option>
+      <option value="activity">Activities</option>
+    </select>
+  </label>
+  <label class="filter">{{ icon('date', 17) }}
+    <select data-trip-filter-date aria-label="Filter by date">
+      <option value="">All dates</option>
+      {% for day in key_timeline_days if day.date %}
+      <option value="{{ day.date }}">{{ day.date|fmt_weekday_dmy }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</div>
+<p class="muted" data-no-events hidden>No events match. Try all dates or the full itinerary.</p>
+{% set current = today_iso in key_timeline_days|map(attribute='date')|list %}
+{% for day in key_timeline_days %}
+<details class="timeline-day{{ ' today' if day.date == today_iso }}" data-trip-day="{{ day.date }}" {% if day.date == today_iso or (loop.first and not current) %}open{% endif %}>
+  <summary>
+    <span class="timeline-date">{{ 'Today' if day.date == today_iso else day.date|fmt_weekday_dmy if day.date else 'Date open' }}</span>
+    <span class="day-title" data-original="{{ day.title }}">{{ day.title }}</span>
+  </summary>
+  {% for row in day.rows %}
+  <div class="event" data-category="{{ row.category|lower }}">
+    <span class="event-time">{{ row.time or '—' }}</span>
+    <div class="event-info">
+      <strong>{{ row.title }}</strong>
+      {% if row.has_details or row.comments %}
+      <details class="event-details">
+        <summary>Details</summary>
+        <dl>
+          {% for label, value in [('Notes',row.comments), ('Address',row.address), ('Phone',row.phone), ('Reference',row.reference)] if value %}
+          <dt>{{ label }}</dt><dd>{{ value }}</dd>
+          {% endfor %}
+          {% if row.website %}
+          <dt>Website</dt>
+          <dd>{% if row.website.startswith(('http://','https://')) %}<a href="{{ row.website }}" target="_blank" rel="noopener">{{ row.website }}</a>{% else %}{{ row.website }}{% endif %}</dd>
+          {% endif %}
+        </dl>
+        <button class="btn" type="button" data-close-details>Close details</button>
+      </details>
+      {% endif %}
+    </div>
+    {% if row.category == 'Activity' %}<button type="button" class="icon-btn" data-edit-date="{{ day.date }}" aria-label="Edit activities for {{ day.date }}">{{ icon('edit', 16) }}</button>{% endif %}
+  </div>
+  {% endfor %}
+</details>
+{% endfor %}
+{% else %}
+<div class="empty itinerary-empty">
+  {{ icon('route', 32) }}
+  <h3>What’s the first stop?</h3>
+  <p>Add a daily activity above, or start with a booking.</p>
+  <button class="btn" type="button" data-go-bookings>{{ icon('ticket', 17) }} Add a booking</button>
+</div>
+{% endif %}

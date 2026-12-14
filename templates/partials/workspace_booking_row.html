@@ -1,98 +1,52 @@
-<div class="booking-row {% if booking.missing_info %}needs-info{% endif %}">
-  <div class="booking-summary">
-    <span class="booking-summary-date">
-      {% if booking.date %}{{ booking.date|fmt_dmy }}{% endif %}
-      {% if booking.end_date and booking.end_date != booking.date %} → {{ booking.end_date|fmt_dmy }}{% endif %}
+<details class="booking-row" data-cost-row data-item-row {% if not booking.name %}open{% endif %}>
+  <summary>
+    <span class="booking-icon">{{ icon('ticket', 20) }}</span>
+    <span class="booking-copy">
+      <strong data-name>{{ booking.name or 'New booking' }}</strong>
+      <span class="muted small" data-booking-meta></span>
+      <span class="muted small" data-missing {% if not booking.missing_info %}hidden{% endif %}>missing {{ booking.missing_info }}</span>
     </span>
-    <span class="booking-summary-time">
-      {{ booking.time or '' }}{% if booking.checkout_time %} → {{ booking.checkout_time }}{% endif %}
-    </span>
-    <strong>{{ booking.name or 'New booking' }}</strong>
-    {% if booking.reference %}<span class="booking-summary-ref">{{ booking.reference }}</span>{% endif %}
-    <label class="booking-summary-cost">
-      <span class="visually-hidden">Cost</span>
-      <input type="number" step="0.01" min="0" name="booking_cost" value="{{ booking.cost or '' }}" placeholder="Cost" aria-label="Cost for {{ booking.name or 'booking' }}">
-      <span>{{ booking.cost_currency or 'AUD' }}</span>
-    </label>
-  </div>
-  {% if booking.notes %}
-  <p class="muted small booking-summary-notes">{{ booking.notes }}</p>
-  {% endif %}
-  {% if booking.missing_info %}
-  <p class="booking-missing-info">missing {{ booking.missing_info }}</p>
-  {% endif %}
-  <details class="booking-edit" {% if not booking.name %}open{% endif %}>
-    <summary>Edit</summary>
+    <span data-price></span>
+  </summary>
+  <div class="stack booking-editor">
     <div class="row three">
-      <label class="field">
-        <span>Type</span>
+      <label class="field">Type
         <select name="booking_category">
-          <option value="">Choose...</option>
+          <option value="">Choose type</option>
+          {% if booking.category and booking.category not in booking_category_options %}<option selected>{{ booking.category }}</option>{% endif %}
           {% for option in booking_category_options %}
-          <option value="{{ option }}" {% if booking.category == option %}selected{% endif %}>{{ option }}</option>
+          <option {% if booking.category == option %}selected{% endif %}>{{ option }}</option>
           {% endfor %}
         </select>
       </label>
-      <label class="field">
-        <span>Name</span>
-        <input type="text" name="booking_name" value="{{ booking.name or '' }}" placeholder="Hotel, flight, show...">
-      </label>
-      <label class="field">
-        <span>Reference</span>
-        <input type="text" name="booking_reference" value="{{ booking.reference or '' }}" placeholder="Confirmation number">
-      </label>
+      <label class="field">Name<input name="booking_name" value="{{ booking.name or '' }}" placeholder="Hotel, flight or show"></label>
+      <label class="field">Reference<input name="booking_reference" value="{{ booking.reference or '' }}" placeholder="Confirmation number"></label>
     </div>
     <div class="row two">
-      <label class="field">
-        <span>Date</span>
-        <input type="date" name="booking_date" value="{{ booking.date or '' }}">
-      </label>
-      <label class="field">
-        <span>End date</span>
-        <input type="date" name="booking_end_date" value="{{ booking.end_date or '' }}">
-      </label>
+      <label class="field">Start date<input type="date" name="booking_date" value="{{ booking.date or '' }}"></label>
+      <label class="field">End date<input type="date" name="booking_end_date" value="{{ booking.end_date or '' }}"></label>
+      <label class="field">Start time<input type="time" name="booking_time" value="{{ booking.time or '' }}"></label>
+      <label class="field">End time<input type="time" name="booking_checkout_time" value="{{ booking.checkout_time or '' }}"></label>
     </div>
-    <div class="row two">
-      <label class="field">
-        <span>Time</span>
-        <input type="time" name="booking_time" value="{{ booking.time or '' }}">
-      </label>
-      <label class="field">
-        <span>End time</span>
-        <input type="time" name="booking_checkout_time" value="{{ booking.checkout_time or '' }}">
-      </label>
+    <div class="actions">
+      {{ cost_fields('booking', booking.cost, booking.cost_currency, booking.cost_status) }}
     </div>
-    <div class="row two">
-      <label class="field">
-        <span>Cost currency</span>
-        <select name="booking_cost_currency">
-          <option value="AUD" {% if booking.cost_currency|default('AUD') == 'AUD' %}selected{% endif %}>AUD</option>
-          <option value="CNY" {% if booking.cost_currency == 'CNY' %}selected{% endif %}>CNY</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Cost confidence</span>
-        <select name="booking_cost_status">
-          <option value="estimated" {% if booking.cost_status != 'confirmed' %}selected{% endif %}>Estimated</option>
-          <option value="confirmed" {% if booking.cost_status == 'confirmed' %}selected{% endif %}>Confirmed</option>
-        </select>
-      </label>
+    <details class="subsection">
+      <summary>Location, website and notes</summary>
+      <div class="stack">
+        <label class="field">Address<input name="booking_address" value="{{ booking.address or '' }}"></label>
+        <label class="field">Website<input name="booking_website" value="{{ booking.website or '' }}"></label>
+        <label class="field">Notes<textarea name="booking_notes" rows="3">{{ booking.notes or '' }}</textarea></label>
+        <label class="field">Cost source<input name="booking_cost_note" value="{{ booking.cost_note or '' }}"></label>
+      </div>
+    </details>
+    <div class="actions">
+      {% if delete_stay_url and booking.category in ['Accommodation', 'Caravan stand'] and booking.name %}
+      <button type="button" class="btn danger" data-delete-stay="{{ delete_stay_url }}" data-confirm="Delete this stay?">Delete Stay</button>
+      {% else %}
+      <button type="button" class="btn danger" data-remove>Remove booking</button>
+      {% endif %}
+      <button type="button" class="btn primary" data-done-booking>Done</button>
     </div>
-    <label class="field">
-      <span>Cost source / note</span>
-      <input type="text" name="booking_cost_note" value="{{ booking.cost_note or '' }}" placeholder="Confirmation or online price source">
-    </label>
-    <label class="field">
-      <span>Website</span>
-      <input type="text" name="booking_website" value="{{ booking.website or '' }}" placeholder="https://...">
-    </label>
-    <label class="field">
-      <span>Address / location</span>
-      <input type="text" name="booking_address" value="{{ booking.address or '' }}" placeholder="Airport, hotel, venue...">
-    </label>
-    <label class="field">
-      <span>Notes</span>
-      <textarea name="booking_notes" rows="2" placeholder="Terminal, seats, check-in...">{{ booking.notes or '' }}</textarea>
-    </label>
-  </details>
-</div>
+  </div>
+</details>

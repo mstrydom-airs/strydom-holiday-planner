@@ -1,0 +1,101 @@
+{% macro cost_fields(prefix, amount, currency, status) %}
+{% set money = 'booking_cost' if prefix == 'booking' else 'budget' %}
+<label class="field">Cost
+  <input type="number" step="0.01" min="0" data-amount name="{{ 'booking_cost' if prefix == 'booking' else 'budget_amount' }}" value="{{ amount or '' }}" placeholder="0.00">
+</label>
+<label class="field">Currency
+  <select name="{{ money }}_currency" data-currency>
+    {% for option in ([currency or 'AUD'] + ['AUD','CNY'])|unique %}
+    <option>{{ option }}</option>
+    {% endfor %}
+  </select>
+</label>
+<label class="field">Status
+  <select name="{{ money }}_status" data-confidence>
+    <option value="estimated">Estimated</option>
+    <option value="confirmed" {% if status == 'confirmed' %}selected{% endif %}>Confirmed</option>
+  </select>
+</label>
+{% endmacro %}
+{% macro link_row(link={}) %}
+<div class="link-row" data-item-row>
+  <label class="field">Label<input name="link_label" value="{{ link.label or '' }}" placeholder="Hotel website"></label>
+  <label class="field">Web address<input name="link_url" type="url" value="{{ link.url or '' }}" placeholder="https://…"></label>
+  <a class="icon-btn" data-link-target aria-label="Open link in a new tab" target="_blank" rel="noopener" hidden>{{ icon('link') }}</a>
+  <button type="button" data-remove class="icon-btn remove" aria-label="Remove link">{{ icon('trash', 17) }}</button>
+</div>
+{% endmacro %}
+<div class="card">
+  <div class="section-heading">
+    <h2>Bookings</h2>
+    <div class="actions">
+      <button type="button" class="btn" data-show-import aria-controls="import" aria-expanded="false">{{ icon('upload', 17) }} Import<span class="wide"> confirmation</span></button>
+      <button type="button" class="btn primary" data-add-booking>{{ icon('plus', 17) }} Add booking</button>
+    </div>
+  </div>
+  <div id="import" class="stack inset" data-document-import-url="{{ url_for('import_itinerary', kind=trip_kind, trip_id=trip_id) }}" hidden>
+    <label class="field">Paste a confirmation
+      <textarea rows="4" placeholder="Paste your booking email or itinerary…" data-paste></textarea>
+    </label>
+    <div><button type="button" class="btn primary" data-extract-booking>Import text</button></div>
+    <label class="field">Or choose files to scan automatically
+      <input type="file" data-document-import-file accept=".pdf,.txt,.eml,image/*" multiple>
+      <small class="muted">PDFs, emails, images and text files</small>
+    </label>
+    <span class="small" data-document-import-status role="status"></span>
+  </div>
+  {% for category in missing_booking_categories %}
+  <p class="muted small">{{ category }} details not added. Add the reference and times when available.</p>
+  {% endfor %}
+  <div id="booking-rows">
+    {% for booking in workspace_booking_rows %}
+    {% include 'partials/workspace_booking_row.html' %}
+    {% endfor %}
+  </div>
+  <p class="empty muted" data-empty-bookings>No bookings yet. Add one or import a confirmation.</p>
+  <template id="booking-template">
+    {% with booking={} %}{% include 'partials/workspace_booking_row.html' %}{% endwith %}
+  </template>
+  {% if 'phone' in (plan.extraction_flags|join(' ')) or 'website' in (plan.extraction_flags|join(' ')) %}
+  <button type="button" class="btn" data-lookup="{{ url_for('lookup_places', kind=trip_kind, trip_id=trip_id) }}">Find contacts</button>
+  {% endif %}
+</div>
+{% set documents = plan.document_items|rejectattr('source', 'equalto', 'suggestion')|list %}
+{% if documents %}
+<details class="card" id="documents">
+  <summary>Imported documents ({{ documents|length }})</summary>
+  {% for doc in documents %}
+  <p><strong>{{ doc.label or 'Document' }}</strong> {{ doc.location or '' }}<br><small class="muted">{{ doc.notes or '' }}</small></p>
+  {% endfor %}
+</details>
+{% endif %}
+<details class="card" {% if plan.important_links %}open{% endif %}>
+  <summary>Important links</summary>
+  <div id="link-rows">{% for link in plan.important_links %}{{ link_row(link) }}{% endfor %}</div>
+  <template id="link-template">{{ link_row() }}</template>
+  <button type="button" class="add-line" data-add-link>{{ icon('plus', 17) }} Add link</button>
+</details>
+<div class="card" id="budget">
+  <div class="section-heading"><h2>Trip costs</h2></div>
+  <input type="hidden" name="extra_costs" value="1">
+  <div data-cost-lines></div>
+  {% for item in budget_items if item.source != 'booking' %}
+  <div class="extra-cost" data-cost-row data-item-row>
+    {% for key in ['category', 'description', 'paid', 'source', 'note', 'url'] %}
+    <input type="hidden" name="budget_{{ key }}" value="{{ item[key] or '' }}">
+    {% endfor %}
+    <div><strong>{{ item.description or 'Cost' }}</strong>
+      {% if item.note %}<p class="muted small">{{ item.note }}</p>{% endif %}
+    </div>
+    <div class="actions">
+      {{ cost_fields('budget', item.amount, item.currency, item.status) }}
+      <button type="button" data-remove class="icon-btn remove" aria-label="Remove cost">{{ icon('trash', 17) }}</button>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="totals" data-totals>
+    {% for currency, total in budget_totals.items() %}
+    <strong>{{ currency }} {{ '{:,.2f}'.format(total) }}</strong>
+    {% endfor %}
+  </div>
+</div>

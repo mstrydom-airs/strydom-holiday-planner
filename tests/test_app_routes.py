@@ -91,7 +91,7 @@ def test_trip_routes__new_post_duplicate_and_invalid_paths__preserve_expected_re
 
     # Act
     saved = flask_client.post(route, data=post_data)
-    opened = flask_client.get(f"{route}?trip={trip_id}")
+    opened = flask_client.get(f"{route}?trip={trip_id}", follow_redirects=True)
     single_default = flask_client.get(route)
     missing_duplicate = flask_client.get(f"{route}?duplicate=1")
     bad_duplicate = flask_client.get(f"{route}?duplicate=1&from=missing")
@@ -101,7 +101,8 @@ def test_trip_routes__new_post_duplicate_and_invalid_paths__preserve_expected_re
     deleted = flask_client.post("/delete-trip", data={"trip_kind": kind, "trip_id": copied_id})
 
     # Assert
-    assert empty_page.status_code == 200
+    assert empty_page.status_code == 302
+    assert empty_page.headers["Location"] == "/"
     assert saved.status_code == 302
     assert opened.status_code == 200
     assert bytes(str(form_data["title"]), "utf-8") in opened.data
@@ -149,13 +150,14 @@ def test_extended_route__post_duplicate_and_render__handles_legs_and_overall_dat
             "planner_day_2026-09-04": "Wineglass Bay",
         },
     )
-    opened = flask_client.get(f"/extended?trip={trip_id}")
+    opened = flask_client.get(f"/extended?trip={trip_id}", follow_redirects=True)
     duplicate = flask_client.get(f"/extended?duplicate=1&from={trip_id}")
     copied_id = _trip_id(duplicate.headers["Location"])
     invalid = flask_client.get("/extended?trip=missing")
 
     # Assert
-    assert empty_page.status_code == 200
+    assert empty_page.status_code == 302
+    assert empty_page.headers["Location"] == "/"
     assert saved.status_code == 302
     assert opened.status_code == 200
     assert b"Island Loop" in opened.data

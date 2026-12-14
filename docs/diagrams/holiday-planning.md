@@ -1,32 +1,28 @@
-# Holiday Planning Flow
-
-The holiday hub keeps trip planning simple: pick a destination, choose a holiday
-length, then either open a fresh plan or duplicate a saved one with dates reset.
+# Family trip planning
 
 ```{mermaid}
-flowchart TD
-  Hub["/holiday-planning holiday hub"]
-  Payload["_plans_payload_for_holiday_json()"]
-  SQLite[("SQLite trips table")]
-  NewChoice{"User choice"}
-  NewPlan["Create blank plan"]
-  Duplicate["Copy saved plan without dates"]
-  TripPage["Destination trip page"]
-  Checklist["Reusable checklist pairs"]
-  Search["/search saved-trip lookup"]
-
-  Hub --> Payload
-  Payload --> SQLite
-  Hub --> NewChoice
-  NewChoice -->|New destination| NewPlan
-  NewChoice -->|Reuse name| NewPlan
-  NewChoice -->|Duplicate saved plan| Duplicate
-  NewPlan --> SQLite
-  Duplicate --> SQLite
-  SQLite --> TripPage
-  TripPage --> Checklist
-  SQLite --> Search
+sequenceDiagram
+  actor User
+  participant Browser
+  participant Flask
+  participant SQLite
+  User->>Browser: Select a family or search
+  Browser->>Flask: GET / or /search
+  Flask->>SQLite: Read saved plans
+  Flask-->>Browser: Trip links, dates and countdowns
+  alt Create a new trip or duplicate one
+    Browser->>Flask: POST /smart-trip/new or /trip/kind/id/duplicate
+    Flask->>SQLite: Save a new trip ID
+    Flask-->>Browser: Redirect to workspace
+  else Open a trip
+    Browser->>Flask: Follow direct link or legacy redirect
+  end
+  Flask-->>Browser: Itinerary, Bookings, Checklist
+  User->>Browser: Change a field
+  Browser->>Flask: POST changed groups with CSRF token
+  Flask->>SQLite: Merge submitted groups into saved plan
+  Flask-->>Browser: Updated summary, timeline and suggestions
+  Browser-->>User: Show save status
 ```
 
-Traceability: :need:`REQ-003`, :need:`REQ-004`, :need:`SPEC-003`,
-:need:`SPEC-004`, :need:`IMPL-003`, :need:`IMPL-004`.
+See :need:`REQ-008`, :need:`SPEC-008` and :need:`ADR-0003`.

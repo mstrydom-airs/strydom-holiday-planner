@@ -52,6 +52,6 @@ def flask_client(tmp_database_path: Path, monkeypatch):  # type: ignore[no-untyp
 
     monkeypatch.setattr(database, "_db_path", lambda: tmp_database_path)
     flask_app = app_module.app
-    flask_app.config.update(TESTING=True)
+    flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     with flask_app.test_client() as client:
         yield client

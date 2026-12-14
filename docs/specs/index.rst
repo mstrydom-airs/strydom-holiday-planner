@@ -8,7 +8,7 @@ Detailed designs that elaborate one or more requirements.
    :status: implemented
    :links: REQ-001
 
-   The landing page is rendered by ``app.index`` and uses ``templates/index.html``.
+   The landing page is rendered by ``app.home`` and uses ``templates/index.html``.
    It loads in under 200 ms on a development laptop.
 
 .. spec:: Weekend plan persistence
@@ -24,15 +24,9 @@ Detailed designs that elaborate one or more requirements.
    :status: implemented
    :links: REQ-003, UC-001
 
-   ``app.holiday_planning`` renders a holiday hub populated by
-   ``app._plans_payload_for_holiday_json``. The payload lists saved trips in
-   soonest-first order, adds a holiday-type suffix when duplicate labels would
-   be ambiguous, and exposes unique destination names for quick creation.
-
-   Trip routes accept ``?new=1`` to create blank plans and ``?duplicate=1`` with
-   ``from=<trip id>`` to copy an existing plan. Duplicates keep travellers,
-   transport, accommodation, notes, and activities, but clear trip dates and
-   day-planner entries.
+   Old launch bookmarks redirect to My trips. The New trip dialogue posts
+   to ``app.smart_trip_new``. Duplicate trip creates a fresh copy with
+   trip, leg and booking dates cleared and opens Edit trip.
 
 .. spec:: Searchable reusable planning aids
    :id: SPEC-004
@@ -49,11 +43,9 @@ Detailed designs that elaborate one or more requirements.
    :status: implemented
    :links: REQ-005
 
-   ``trip_planner.services.timeline`` maps ``sort_key`` values to month sections
-   and builds the ordered rail. ``templates/partials/glance_trips.html`` renders
-   the two-column layout; ``static/js/glance-timeline.js`` highlights the active
-   month; ``static/css/style.css`` styles the sticky rail (hidden below 640px
-   width).
+   The home view supplies family lists to ``templates/index.html``.
+   Each link shows the trip name and dates. The timing filter adds a
+   countdown to scheduled trips, including a label for travel in progress.
 
 .. spec:: Smart trip workspace
    :id: SPEC-006
@@ -66,33 +58,12 @@ Detailed designs that elaborate one or more requirements.
    (check-in date, check-out date, check-in time, and check-out time per stay),
    ``task_items``, ``budget_items``, ``document_items``,
    ``booking_import_text``, ``important_links``, ``packing_items``, and
-   ``assistant_notes``. Deterministic assistant helpers in
-   Holiday Details and the Documents tab accept multiple files in one selection
-   and start scanning automatically. Text PDFs, embedded PDF images, images,
-   emails, and text files are merged in order; extracted bookings, activities,
-   tasks, links, budget hints, and document records fill the selected trip.
-   A booking number in a file fills the matching stay.
-   ``trip_planner.services.place_lookup`` can search the public web for a stay's
-   phone number and website. Confirmation numbers are not searched.
-   On mobile, the workspace keeps its title and actions on one compact row and
-   uses a short, horizontally scrolling tab bar that stays below the site
-   header while itinerary content scrolls. The overview groups timeline
-   rows into native expandable day sections whose summary contains the date and
-   named event. Times and activities stay on one line inside each day. The
-   overview does not repeat the trip title. Bookings also include accommodation
-   legs that have not yet been imported as confirmation records and clearly
-   identify selected flights whose details are still missing. Important links
-   use one compact label-and-address row. Packing text and daily planner editors
-   are collapsed until requested, while their checklists and day labels remain
-   visible. Trip Tasks renders concise full-width rows and automatically adds
-   missing checklist items based on each trip's bookings, transport, category,
-   and activities. Budget lines preserve their currency and confidence: confirmed
-   booking totals render green, while researched or planning estimates render red.
-   Amount, currency, and confidence are editable directly on each Budget line;
-   overrides autosave back to the associated booking or researched cost row.
-   ``trip_planner.services.smart_trip`` suggest packing and booking prompts from
-   trip category, planner profile, transport, accommodation, and previous saved
-   packing items. ``app.trip_pack`` renders a printable family trip pack.
+   ``assistant_notes``. The Bookings section accepts pasted text or multiple
+   files. It extracts bookings, dates, tasks, links and estimates. It can
+   look up missing public contacts without submitting confirmation numbers.
+   Stay legs appear even before a booking confirmation arrives.
+   Packing and task suggestions are optional. Print trip builds a family
+   pack with booking details, costs, documents, activities and notes.
 
 .. spec:: Separate family copies and selective delete
    :id: SPEC-007
@@ -101,9 +72,9 @@ Detailed designs that elaborate one or more requirements.
 
    ``trip_planner.services.households`` tags a plan from the traveler names saved
    on it. The home list for Mario & Esme or Reuben & Vanessa shows only that
-   family's trips. Plan a Trip selects one of those two family groups and stores
-   optional companion names in ``travelers_other``. The home list shows a
-   companion line only when that field has a value. Home Assistant shows the NUC copy of this app at
+   family's trips. New trip selects one of those two family groups and stores
+   companion names in ``travelers_other``. The list shows dates under the title.
+   Other travellers appear inside the trip. Home Assistant serves the app at
    ``/travel-hub/`` and reads ``/calendar/mario-esme.ics`` and
    ``/calendar/reuben-vanessa.ics`` from ``/config/trip_planner/travel_hub.db``.
    ``scripts/sync_ha_planner.py`` reads trips from the NUC into this repo, then
@@ -111,3 +82,16 @@ Detailed designs that elaborate one or more requirements.
    app. This repo is the copy Home Assistant serves after that sync.
    ``app.clear_plans`` deletes only posted trip ids.
    ``app.clear_session`` redirects there and deletes nothing.
+
+.. spec:: Three sections with serial autosave
+   :id: SPEC-008
+   :status: verified
+   :links: REQ-008, UC-005
+
+   The workspace maps previous tab fragments onto three panels. The browser
+   waits for pending saves before navigating, importing or printing. Each
+   submission identifies the changed sections. The server refreshes the
+   summary, timeline and suggestions while editors keep focus. The cost
+   summary reads booking prices and adds independent estimates per currency.
+   Each checklist row submits its own tick. New packing suggestions require
+   an explicit choice. More trip actions holds print, duplicate and delete.

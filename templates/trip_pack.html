@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Trip pack — {{ plan.title or 'Trip' }}{% endblock %}
 {% block content %}
+<a class="back no-print" href="{{ url_for('trip_workspace', kind=trip_kind, trip_id=trip_id) }}">{{ icon('back', 18) }} Back to trip</a>
 <section class="print-pack">
   <div class="print-pack-head">
     <div>
       <p class="eyebrow">Printable trip pack</p>
       <h1>{{ plan.title or 'Trip' }}</h1>
       <p class="muted">{{ plan.plan_category }} · {{ date_label }}</p>
-      {% if travelers_display %}<p class="muted">Travellers: {{ travelers_display }}</p>{% endif %}
+      {% if travelers_display %}<p class="muted">{{ travelers_display }}</p>{% endif %}
     </div>
     <button type="button" class="btn btn-primary no-print" onclick="window.print()">Print / save PDF</button>
   </div>
@@ -27,11 +28,11 @@
     </section>
 
     <section class="workspace-card">
-      <h2>Trip Tasks</h2>
+      <h2>To do</h2>
       {% if plan.task_items %}
       <ul class="pack-list">
         {% for task in plan.task_items %}
-        <li><strong>{{ task.owner or 'Someone' }}</strong>: {{ task.text }}{% if task.due %} · due {{ task.due }}{% endif %}{% if task.status %} · {{ task.status }}{% endif %}</li>
+        <li>{% if task.owner %}<strong>{{ task.owner }}</strong> · {% endif %}{{ task.text }}{% if task.due %} · due {{ task.due }}{% endif %}{% if task.status %} · {{ task.status }}{% endif %}</li>
         {% endfor %}
       </ul>
       {% else %}
@@ -41,8 +42,12 @@
 
     <section class="workspace-card">
       <h2>Packing</h2>
-      {% if packing_text %}
-      <pre class="pack-pre">{{ packing_text }}</pre>
+      {% if plan.packing_items %}
+      <ul class="pack-list">
+        {% for item in plan.packing_items %}
+        <li>{{ item.text if item is mapping else item }}{% if item.packed %} · Packed{% endif %}</li>
+        {% endfor %}
+      </ul>
       {% else %}
       <p class="muted small">No packing list recorded.</p>
       {% endif %}
@@ -75,6 +80,15 @@
       {% endif %}
     </section>
 
+    {% if plan.planner_days %}
+    <section class="workspace-card">
+      <h2>Daily activities</h2>
+      {% for day, text in plan.planner_days|dictsort if text %}
+      <h3>{{ day|fmt_weekday_dmy }}</h3>
+      <pre class="pack-pre">{{ text }}</pre>
+      {% endfor %}
+    </section>
+    {% endif %}
     <section class="workspace-card">
       <h2>Notes</h2>
       {% if plan.notes %}
