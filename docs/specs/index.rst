@@ -95,3 +95,15 @@ Detailed designs that elaborate one or more requirements.
    summary reads booking prices and adds independent estimates per currency.
    Each checklist row submits its own tick. New packing suggestions require
    an explicit choice. More trip actions holds print, duplicate and delete.
+
+.. spec:: Colour variables with a dark set
+   :id: SPEC-009
+   :status: implemented
+   :links: REQ-009, UC-006
+
+   ``static/css/style.css`` declares every colour as a custom property on
+   ``:root``. A ``screen and (prefers-color-scheme: dark)`` block replaces them,
+   so print keeps the light set. ``.coast`` and ``.trip-head`` redeclare the
+   light set because their illustrations have a light sky. ``color-scheme``
+   and two ``theme-color`` meta tags in ``templates/base.html`` match the
+   browser controls and address bar.

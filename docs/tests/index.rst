@@ -182,6 +182,15 @@ linked back to the ``REQ-`` they verify.
    ``tests/test_workspace.py::test_workspace__saved_trip__three_sections_and_direct_links``
    and ``tests/test_workspace.py::test_autosave__different_tabs__preserves_booking_and_daily_notes``.
 
+.. test:: Dark colours follow the device and print stays light
+   :id: TEST-023
+   :status: implemented
+   :links: IMPL-009
+   :verifies: REQ-009, UC-006
+
+   ``tests/test_workspace.py::test_theme__dark_device__overrides_colours_on_screen_only``
+   and ``tests/test_workspace.py::test_theme__base_page__announces_light_and_dark``.
+
 .. needtable::
    :types: test
    :columns: id;title;status;verifies

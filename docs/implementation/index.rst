@@ -84,3 +84,13 @@ file and symbol; the corresponding source docstring echoes the ID in its
    ``trip_planner/services/workspace.py`` supplies ``trip_timing`` and form
    helpers. ``static/js/trip-workspace.js`` queues saves and navigates tabs.
    ``static/js/trip-editors.js`` manages activities, costs and checklist rows.
+
+.. impl:: Device-led dark mode
+   :id: IMPL-009
+   :status: implemented
+   :links: SPEC-009
+   :implements: REQ-009, UC-006
+
+   Colour custom properties and the dark ``@media`` block are in
+   ``static/css/style.css``; ``static/css/workspace.css`` uses them. The
+   ``color-scheme`` and ``theme-color`` meta tags are in ``templates/base.html``.

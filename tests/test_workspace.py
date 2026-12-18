@@ -261,3 +261,22 @@ def test_static__home_assistant_proxy__keeps_original_encoding(flask_client: Fla
     )
     assert "Content-Encoding" not in response.headers
     assert b"@font-face" in response.data
+
+
+def test_theme__dark_device__overrides_colours_on_screen_only(flask_client: FlaskClient) -> None:
+    """Dark colours apply only on screen, so a printed pack stays light.
+
+    Needs: REQ-009, TEST-023
+    """
+    css = flask_client.get("/static/css/style.css").get_data(as_text=True)
+    dark_block = css.split("@media screen and (prefers-color-scheme: dark)", 1)[1]
+    assert "--page: #0f1b1c" in dark_block.split("@media", 1)[0]
+
+
+def test_theme__base_page__announces_light_and_dark(flask_client: FlaskClient) -> None:
+    """The page tells the browser it supports both schemes.
+
+    Needs: REQ-009, TEST-023
+    """
+    html = flask_client.get("/").get_data(as_text=True)
+    assert '<meta name="color-scheme" content="light dark">' in html

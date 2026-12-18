@@ -172,3 +172,28 @@ linked to at least one specification (``SPEC-``) and one test (``TEST-``).
    Create a trip, add an activity on a blank date, add a booking and tick a
    packing item. Reopen from search and find all edits. Retry a failed save
    without typing again.
+
+.. req:: Dark mode follows the device
+   :id: REQ-009
+   :status: implemented
+   :priority: medium
+   :source: user request
+   :owner: Trip Planner maintainer
+   :links: SPEC-009, TEST-023
+
+   Every page uses dark colours when the phone, computer or Home Assistant
+   browser is set to dark, and light colours otherwise. Text keeps WCAG 2.1 AA
+   contrast in both. Printed trip packs are always light.
+
+.. uc:: Read a trip at night
+   :id: UC-006
+   :status: implemented
+   :priority: medium
+   :source: user request
+   :owner: Trip Planner maintainer
+   :links: REQ-009
+   :verifies: TEST-023
+
+   Switch the device to dark mode and open My trips and a trip. Pages, cards,
+   fields, menus and dialogs are dark; the illustrated banners stay light.
+   Print the trip pack and get a white page.

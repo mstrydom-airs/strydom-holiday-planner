@@ -39,11 +39,11 @@
   right: 0;
   top: calc(100% + 6px);
   padding: 6px;
-  background: white;
+  background: var(--surface);
   z-index: 5;
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 10px 28px #16353721;
+  box-shadow: var(--menu-shadow);
 }
 .menu > a, .menu button {
   padding: 10px 12px;
@@ -60,7 +60,7 @@
   top: 0;
   z-index: 3;
   display: flex;
-  border-bottom: 1px solid #ccdcd9;
+  border-bottom: 1px solid var(--tab-line);
   background: var(--page);
   margin-bottom: 22px;
   gap: 18px;
@@ -96,7 +96,7 @@ details.card[open] > summary { margin-bottom: 12px; }
 .timeline-date { color: var(--accent); width: 168px; flex-shrink: 0; }
 .day-title { font-size: 1rem; }
 .timeline-day[open] .day-title { display: none; }
-.event { margin: 0 0 12px 6px; align-items: start; gap: 16px; border-left: 2px solid #b5ded4; padding: 8px 0 8px 20px; }
+.event { margin: 0 0 12px 6px; align-items: start; gap: 16px; border-left: 2px solid var(--rail); padding: 8px 0 8px 20px; }
 .event-time { width: 124px; flex-shrink: 0; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .event-info { flex: 1; }
 .event-info strong { font-weight: 600; }
@@ -125,13 +125,13 @@ details.card[open] > summary { margin-bottom: 12px; }
 .cost-line, .totals { justify-content: space-between; flex-wrap: wrap; padding-block: 10px; }
 .extra-cost { padding: 12px 0; display: grid; grid-template-columns: 1fr minmax(360px, 58%); gap: 16px; align-items: center; }
 .totals { padding-bottom: 0; border-top: 1px solid var(--line); margin-top: 10px; }
-.confirmed { color: #146b4d; }
-.estimate { color: #993e36; }
+.confirmed { color: var(--ok); }
+.estimate { color: var(--warn); }
 .cost-line strong { font-size: .91rem; font-weight: 600; }
 .check-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 .check-columns .card { margin: 0; padding: clamp(14px, 2vw, 24px); }
-progress { width: 100%; accent-color: var(--accent); margin-block: 15px; border: none; border-radius: 5px; background: #ecf2f0; height: 6px; overflow: hidden; }
-progress::-webkit-progress-bar { background: #ecf2f0; }
+progress { width: 100%; accent-color: var(--accent); margin-block: 15px; border: none; border-radius: 5px; background: var(--track); height: 6px; overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: var(--accent); border-radius: 5px; }
 .item-row {
   display: grid;
