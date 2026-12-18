@@ -79,6 +79,7 @@
   .coast, .trip-head { color: var(--ink); color-scheme: light; }
 }
 :root {
+  --radius: 17px;
   /* Lets the browser draw scroll bars, date pickers and tick boxes to match. */
   color-scheme: light dark;
   color: var(--ink);

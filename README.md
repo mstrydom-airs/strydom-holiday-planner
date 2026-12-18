@@ -58,3 +58,13 @@ The header search also finds places, activities, people and references.
 
 Changes save automatically to SQLite. The trip menu contains print, duplicate
 and delete. Shared transport lists use the browser session.
+
+### Appearance and printing
+
+Travel Hub follows the colour preference reported by your browser, including
+when you open it in Home Assistant. Change the device or browser appearance
+to switch between light and dark mode. The illustrated banners stay light
+so the text remains readable against the sky.
+
+Choose **Print trip** from the trip menu for a white page with dark text
+in either mode.

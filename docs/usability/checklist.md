@@ -19,6 +19,17 @@ back to the relevant `UC-` need.
 
 ## Accessibility (WCAG 2.1 AA)
 
+### Travel Hub theme check
+
+On 18 December 2026, Edge loaded the live Home Assistant panel over
+Tailscale at 390 and 1200 CSS pixels wide. At both widths, **My trips**
+and an open trip switched between light and dark backgrounds when the
+browser preference changed. Neither page scrolled horizontally. With print
+media emulated, the trip pack used a white background and light controls
+under both preferences.
+
+### Accessibility checks
+
 - [ ] All interactive elements are reachable via keyboard.
 - [ ] Visible focus indicator on every interactive element.
 - [ ] Form fields have programmatically associated labels.
