@@ -16,3 +16,11 @@ Skip the questions only when:
 - The task is only a read, such as "what is this" or "where are we", with nothing to change
 
 Each question is a real choice. Put the recommended option first. Do not ask about anything the request already settled.
+
+## Questions Mario can tick
+
+Mario answers by ticking, not by typing. Give every question as a choice he can tick:
+
+- Claude Code: use the `AskUserQuestion` tool, all three questions in one call, 2 to 4 options each, the recommended option first with "(Recommended)" at the end of its label. Mario can still pick "Other" to type his own answer.
+- Cursor and Antigravity: use the built-in multiple-choice question tool when the tool has one. Otherwise number the questions and letter the options (`a)`, `b)`) so Mario can reply with just "1a 2b 3a".
+- Each option is a short label and one line on what it means. Anything Mario must read before choosing (what was found, a table) goes in the message before the questions.
